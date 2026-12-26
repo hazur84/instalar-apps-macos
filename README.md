@@ -1,4 +1,4 @@
-# instalar-apps-ventura
+# instalar-apps-macos
 
 Dos scripts para dejar lista una Mac recién instalada. Cada uno muestra un menú, eliges qué instalar y lo instala de una sola corrida.
 
@@ -14,14 +14,14 @@ En la Terminal, con tu usuario (sin `sudo`) y con internet.
 Ventura con Intel:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/hazur84/instalar-apps-ventura/main/ventura_intel.sh
+curl -fsSLO https://raw.githubusercontent.com/hazur84/instalar-apps-macos/main/ventura_intel.sh
 bash ventura_intel.sh
 ```
 
 Tahoe con Apple Silicon:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/hazur84/instalar-apps-ventura/main/tahoe_silicon.sh
+curl -fsSLO https://raw.githubusercontent.com/hazur84/instalar-apps-macos/main/tahoe_silicon.sh
 bash tahoe_silicon.sh
 ```
 

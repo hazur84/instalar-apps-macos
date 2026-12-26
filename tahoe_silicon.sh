@@ -107,7 +107,7 @@ Canon Utilities | https://ij.start.canon/
 if [ ! -t 0 ]; then
   case "${0##*/}" in bash|-bash|sh|-sh)
     echo "Bájalo primero y luego córrelo:"
-    echo "  curl -fsSLO https://raw.githubusercontent.com/hazur84/instalar-apps-ventura/main/$ARCHIVO"
+    echo "  curl -fsSLO https://raw.githubusercontent.com/hazur84/instalar-apps-macos/main/$ARCHIVO"
     echo "  bash $ARCHIVO"
     exit 1;;
   esac
