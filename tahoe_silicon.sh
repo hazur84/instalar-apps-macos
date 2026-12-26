@@ -101,9 +101,11 @@ Canon Utilities | https://ij.start.canon/
 
 # 6) Herramientas de Terminal:   comando | nombre | método | paquete | opcional
 #    Métodos: brew (fórmula), cask, pixi (conda-forge), npm, uv, y bin
-#    (binario oficial: «url sha256»). Las de npm piden Node.js y osxphotos
+#    (binario oficial: «url sha256»). clt pide a Apple la última
+#    versión de las Command Line Tools para este macOS. Las de npm piden Node.js y osxphotos
 #    pide uv: si faltan, el script los agrega solo.
 HERRAMIENTAS='
+git         | Command Line Tools | clt | la-ultima-para-este-macOS
 cloudflared | cloudflared      | brew | cloudflared
 exiftool    | ExifTool         | brew | exiftool
 ffmpeg      | FFmpeg           | brew | ffmpeg
@@ -155,6 +157,7 @@ DESC="${DESC_DIR:-$HOME/Downloads/instalar-apps-descargas}"
 FECHA=$(date +%Y%m%d-%H%M%S)
 LOG="$HOME/Library/Logs/instalar-apps-$FECHA.log"
 RESUMEN="$HOME/Desktop/Resultado-instalar-apps.txt"
+CLT="${CLT_DIR:-/Library/Developer/CommandLineTools}"
 MODO=instalar
 case "${1:-}" in
   '') ;;
@@ -178,6 +181,7 @@ PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.pixi/bin:${BREW_BIN%/*}:$PAT
 
 trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
 existe() { [ -e "$APPS/$1.app" ] || [ -e "$APPS/$1" ]; }
+reinstala() { case "${REINST:-}" in *"|$1|"*) return 0;; esac; return 1; }
 anota() { printf '%s|%s|%s\n' "$1" "$2" "$3" >> "$RES"; }
 version_de() { local v; v=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APPS/$1.app/Contents/Info.plist" 2>/dev/null); case "$v" in *x*) v="";; esac; printf '%s' "$v"; }
 
@@ -189,6 +193,8 @@ entorno_pixi() { # nombre del entorno que crea pixi con esos argumentos
 }
 hay_herr() { # método|comando|paquete
   local m="${1%%|*}" c="${1#*|}"; local p="${c#*|}"; c="${c%%|*}"
+  # /usr/bin/git existe siempre, aunque falten las Command Line Tools.
+  [ "$m" = clt ] && { [ -e "$CLT/usr/bin/git" ]; return; }
   command -v "$c" >/dev/null 2>&1 && return 0
   [ "$m" = pixi ] && [ -d "$HOME/.pixi/envs/$(entorno_pixi "$p")" ]
 }
@@ -225,7 +231,7 @@ TOTAL=${#A_NOM[@]}
 
 titulo() {
   case "$1" in
-    brew) echo "Homebrew";; directa) echo "Descarga directa";;
+    brew) echo "Apps";; directa) echo "Descarga directa";;
     herr) echo "Herramientas de Terminal";;
     mactex) echo "LaTeX (~7 GB de descarga)";; tienda) echo "App Store (con tu Apple ID)";;
     manual) echo "A mano (al final abro su página)";;
@@ -242,7 +248,7 @@ pinta_menu() { # dos columnas por sección
     for ((j=i; j<i+filas; j++)); do
       for k in "$j" $((j+filas)); do
         [ "$k" -lt "$fin" ] || continue
-        if [ -n "${A_YA[$k]}" ]; then m="[=]"; elif [ -n "${A_SEL[$k]}" ]; then m="[x]"; else m="[ ]"; fi
+        if [ -n "${A_YA[$k]}" ] && [ -n "${A_SEL[$k]}" ]; then m="[r]"; elif [ -n "${A_YA[$k]}" ]; then m="[=]"; elif [ -n "${A_SEL[$k]}" ]; then m="[x]"; else m="[ ]"; fi
         printf '  %3d %s %-29s' $((k+1)) "$m" "${A_NOM[$k]}"
       done
       echo
@@ -250,55 +256,71 @@ pinta_menu() { # dos columnas por sección
     i=$fin
   done
   echo
-  echo "  [x] se instala    [ ] no    [=] ya está"
+  echo "  [x] se instala   [ ] no   [=] ya está, se salta   [r] se reinstala"
   echo "  Números para cambiar algo (ejemplo: 1 4 7-10)"
   echo "  t = todas    n = ninguna    Enter = continuar    q = salir"
 }
 cambia() { # número de renglón
   local i=$(($1-1))
   if [ "$i" -lt 0 ] || [ "$i" -ge "$TOTAL" ]; then echo "  No hay número $1."; return; fi
-  [ -n "${A_YA[$i]}" ] && { echo "  ${A_NOM[$i]} ya está instalada."; return; }
+  [ -n "${A_YA[$i]}" ] && [ "${A_TIPO[$i]}" = tienda ] && { echo "  ${A_NOM[$i]} ya está; se reinstala desde la App Store."; return; }
   if [ -n "${A_SEL[$i]}" ]; then A_SEL[$i]=""; else A_SEL[$i]=1; fi
 }
-pregunta_apps() { # recorre las secciones y pregunta app por app
-  local i j t r faltan modo=""
-  t=""
-  echo; echo "== Elige qué instalar =="
-  echo "  Todavía no se instala nada: al final revisas tu selección y confirmas."
-  [ -n "$NOTAS" ] && { echo; echo "$NOTAS"; }
-  for ((i=0; i<TOTAL; i++)); do
-    A_SEL[$i]=""
-    if [ "${A_TIPO[$i]}" != "$t" ]; then
-      t="${A_TIPO[$i]}"; faltan=0
-      for ((j=i; j<TOTAL; j++)); do
-        [ "${A_TIPO[$j]}" = "$t" ] || break
-        [ -n "${A_YA[$j]}" ] || faltan=$((faltan+1))
-      done
-      echo; echo "--- $(titulo "$t") ---"
-      if [ "$faltan" = 0 ]; then echo "  Ya tienes todo lo de esta sección."; modo=ninguna; continue; fi
-      while :; do
-        read -r -p "  Hay $faltan por elegir. Enter = una por una, t = todas, n = ninguna: " r || exit 1
-        case "$(trim "$r")" in
-          '') modo=una; echo "  s = sí, Enter = no, x = saltar el resto de la sección, q = salir"; break ;;
-          t|T) modo=todas; break ;;
-          n|N) modo=ninguna; break ;;
-          q|Q) echo "No instalé nada."; exit 0 ;;
-          *) echo "  Escribe t, n o solo Enter." ;;
-        esac
-      done
-    fi
-    [ -n "${A_YA[$i]}" ] && continue
-    case "$modo" in todas) A_SEL[$i]=1; continue;; ninguna) continue;; esac
+una_por_una() { # pregunta desde hasta "" (lo que falta) o 1 (lo instalado)
+  local i r
+  for ((i=$2; i<$3; i++)); do
+    [ "${A_YA[$i]}" = "$4" ] || continue
     while :; do
-      read -r -p "    ¿${A_NOM[$i]}? [s/N] " r || exit 1
+      read -r -p "    ¿$1${A_NOM[$i]}? [s/N] " r || exit 1
       case "$(trim "$r")" in
         s|S|si|Si|SI|sí|Sí) A_SEL[$i]=1; break ;;
         ''|n|N|no|No|NO) break ;;
-        x|X) modo=ninguna; break ;;
+        x|X) return ;;
         q|Q) echo "No instalé nada."; exit 0 ;;
         *) echo "    Escribe s o n." ;;
       esac
     done
+  done
+}
+pregunta_apps() { # recorre las secciones y pregunta app por app
+  local i=0 j fin t r faltan ya
+  echo; echo "== Elige qué instalar =="
+  echo "  Todavía no se instala nada: al final revisas tu selección y confirmas."
+  echo "  Lo que ya tienes se salta, a menos que pidas reinstalarlo."
+  [ -n "$NOTAS" ] && { echo; echo "$NOTAS"; }
+  while [ "$i" -lt "$TOTAL" ]; do
+    t="${A_TIPO[$i]}"; fin=$i; faltan=0; ya=0
+    while [ "$fin" -lt "$TOTAL" ] && [ "${A_TIPO[$fin]}" = "$t" ]; do
+      A_SEL[$fin]=""
+      if [ -n "${A_YA[$fin]}" ]; then ya=$((ya+1)); else faltan=$((faltan+1)); fi
+      fin=$((fin+1))
+    done
+    echo; echo "--- $(titulo "$t") ---"
+    while [ "$faltan" -gt 0 ]; do
+      read -r -p "  Hay $faltan por elegir. Enter = una por una, t = todas, n = ninguna: " r || exit 1
+      case "$(trim "$r")" in
+        '') echo "  s = sí, Enter = no, x = saltar el resto de la sección, q = salir"
+            una_por_una "" "$i" "$fin" ""; break ;;
+        t|T) for ((j=i; j<fin; j++)); do [ -n "${A_YA[$j]}" ] || A_SEL[$j]=1; done; break ;;
+        n|N) break ;;
+        q|Q) echo "No instalé nada."; exit 0 ;;
+        *) echo "  Escribe t, n o solo Enter." ;;
+      esac
+    done
+    if [ "$ya" -gt 0 ] && [ "$t" = tienda ]; then
+      echo "  Ya tienes $ya de esta sección. Se reinstalan desde la App Store."
+    elif [ "$ya" -gt 0 ]; then
+      while :; do
+        read -r -p "  Ya tienes $ya de esta sección. ¿Quieres reinstalar alguna? [s/N] " r || exit 1
+        case "$(trim "$r")" in
+          s|S|si|Si|SI|sí|Sí) una_por_una "Reinstalar " "$i" "$fin" 1; break ;;
+          ''|n|N|no|No|NO) break ;;
+          q|Q) echo "No instalé nada."; exit 0 ;;
+          *) echo "  Escribe s o n." ;;
+        esac
+      done
+    fi
+    i=$fin
   done
 }
 menu() {
@@ -378,7 +400,7 @@ necesita npm node
 necesita uv uv
 
 # De aquí en adelante las listas solo traen lo elegido.
-CASKS=""; DIRECTAS_OK=""; TIENDA=""; MANUALES=""; HERRAMIENTAS=""; MACTEX=0; CUANTAS=0; NOMBRES=""; GB=0
+CASKS=""; DIRECTAS_OK=""; TIENDA=""; MANUALES=""; HERRAMIENTAS=""; MACTEX=0; CUANTAS=0; NOMBRES=""; GB=0; REINST="|"
 for ((i=0; i<TOTAL; i++)); do
   [ -n "${A_SEL[$i]}" ] || continue
   case "${A_TIPO[$i]}" in
@@ -394,8 +416,11 @@ ${A_NOM[$i]}|${A_DATO[$i]}" ;;
 ${A_NOM[$i]}|${A_DATO[$i]}" ;;
     mactex)  MACTEX=1 ;;
   esac
-  [ -n "${A_YA[$i]}" ] && continue
-  CUANTAS=$((CUANTAS+1)); NOMBRES="$NOMBRES, ${A_NOM[$i]}"
+  if [ -n "${A_YA[$i]}" ]; then
+    [ "$MODO" = todo ] && continue
+    REINST="$REINST${A_NOM[$i]}|"; NOMBRES="$NOMBRES, ${A_NOM[$i]} (reinstalar)"
+  else NOMBRES="$NOMBRES, ${A_NOM[$i]}"; fi
+  CUANTAS=$((CUANTAS+1))
   # Cálculo grueso en medios GB: 1.5 GB por app, 0.5 por herramienta,
   # 6 de KiCad y 14 de MacTeX.
   [ "${A_TIPO[$i]}" = herr ] && { GB=$((GB+1)); continue; }
@@ -404,6 +429,7 @@ done
 if [ "$CUANTAS" = 0 ]; then echo; echo "No hay nada que instalar."; exit 0; fi
 if [ "$MODO" != todo ]; then
   echo; echo "Voy a instalar $CUANTAS: ${NOMBRES#, }"
+  [ "$REINST" = "|" ] || echo "Cierra antes las apps que vas a reinstalar. La copia anterior queda en la Papelera cuando se puede."
   read -r -p "¿Sigo? [S/n] " r || exit 1
   case "$r" in n|N|no|NO|No) echo "No instalé nada."; exit 0;; esac
 fi
@@ -451,8 +477,18 @@ pedir_tienda() {
 pedir_tienda
 
 # --------------------------- descargas directas ------------------------------
-descargar() { # url archivo
-  curl -fL -# --retry 3 --retry-delay 5 --connect-timeout 30 -C - -o "$2" "$1" || { rm -f "$2"; curl -fL -# --retry 3 --retry-delay 5 -o "$2" "$1"; }
+descargar() { # url archivo [opciones extra de curl]
+  local u="$1" f="$2"; shift 2
+  curl -fL -# --retry 3 --retry-delay 5 --connect-timeout 30 -C - "$@" -o "$f" "$u" || { rm -f "$f"; curl -fL -# --retry 3 --retry-delay 5 "$@" -o "$f" "$u"; }
+}
+copia() { # origen destino: lo anterior va a la Papelera, para no mezclar versiones
+  local b="$HOME/.Trash/$(basename "$2" .app) $(date +%H%M%S)"
+  if [ -e "$2" ]; then
+    case "$2" in *.app) b="$b.app";; esac
+    mkdir -p "$HOME/.Trash"
+    mv "$2" "$b" 2>/dev/null || sudo mv "$2" "$b" || return 1
+  fi
+  ditto "$1" "$2" 2>/dev/null || sudo ditto "$1" "$2"
 }
 instalar_directa() { # nombre tipo url sha256
   local n="$1" t="$2" u="$3" s="$4" f m app tmp
@@ -468,7 +504,7 @@ instalar_directa() { # nombre tipo url sha256
          yes | hdiutil attach -nobrowse -readonly -noverify -mountpoint "$m" "$f" >/dev/null && app="$m/$n.app" ;;
   esac
   if [ -d "$app" ]; then
-    ditto "$app" "$APPS/$n.app" 2>/dev/null || sudo ditto "$app" "$APPS/$n.app"
+    copia "$app" "$APPS/$n.app"
     xattr -dr com.apple.quarantine "$APPS/$n.app" 2>/dev/null
   fi
   [ "$t" = dmg ] && hdiutil detach -quiet "$m" 2>/dev/null
@@ -478,11 +514,99 @@ instalar_directa() { # nombre tipo url sha256
 }
 while IFS='|' read -r -u 3 n t u s; do
   [ -z "$n" ] && continue
-  if existe "$n"; then anota "YA ESTABA" "$n" "$(version_de "$n")"; continue; fi
+  if existe "$n" && ! reinstala "$n"; then anota "YA ESTABA" "$n" "$(version_de "$n")"; continue; fi
   echo; echo "== $n (descarga directa) =="
   if instalar_directa "$n" "$t" "$u" "$s"; then anota "LISTA" "$n" "$(version_de "$n")"
   else anota "ERROR" "$n" "ver la bitácora"; fi
 done 3<<< "$DIRECTAS_OK"
+
+# ------------------- catálogo de Homebrew, sin Homebrew (Intel) --------------
+# Desde septiembre de 2026 Homebrew ya no se instala en Mac Intel, pero su
+# catálogo público sigue dando la liga oficial y la huella para Ventura Intel.
+# Imprime: url, sha256, tipo (app, suite, pkg, script o binary), qué instalar
+# versión y cookies, uno por renglón.
+LEE_CATALOGO='
+ObjC.import("Foundation");
+function run(a) {
+  const c = JSON.parse(ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(a[0], $.NSUTF8StringEncoding, null)));
+  const d = Object.assign({}, c, (c.variations || {}).ventura || {});
+  if (d.disabled) return "";
+  for (const t of ["app", "suite", "pkg", "installer", "binary"]) {
+    const x = (d.artifacts || []).find(o => o[t]);
+    if (!x) continue;
+    let q = x[t][0], tipo = t;
+    if (t === "installer") {
+      if (!q.script) continue;
+      tipo = "script"; q = q.script.executable.split("/" + d.version + "/").pop() + "\t" + (q.script.args || []).join(" ");
+    }
+    const g = Object.entries((d.url_specs || {}).cookies || {}).map(p => p.join("=")).join("; ");
+    return [d.url, d.sha256, tipo, q, d.version, g].join("\n");
+  }
+  return "";
+}'
+corre_en_intel() { # app: ¿trae versión Intel y sirve en este macOS?
+  local x m
+  x=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$1/Contents/Info.plist" 2>/dev/null)
+  if [ -n "$x" ] && file -b "$1/Contents/MacOS/$x" | grep -q 'arm64' && ! file -b "$1/Contents/MacOS/$x" | grep -q 'x86_64'; then
+    echo "Esta versión es solo para Apple Silicon; no la instalo."; return 1
+  fi
+  m=$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$1/Contents/Info.plist" 2>/dev/null)
+  if [ -n "$m" ] && [ "$(printf '%s\n%s\n' "$m" "$(sw_vers -productVersion)" | sort -V | head -1)" != "$m" ]; then
+    echo "Esta versión pide macOS $m; no la instalo."; return 1
+  fi
+}
+instalar_catalogo() { # cask nombre
+  local j d u s t q v g f k m tmp src ok=1
+  tmp=$(mktemp -d -t instalar-apps-x) || return 1
+  j="$tmp/c.json"
+  curl -fsSL --retry 3 --max-time 60 -o "$j" "https://formulae.brew.sh/api/cask/$1.json" || { echo "No pude leer el catálogo de $1."; return 1; }
+  d=$(osascript -l JavaScript -e "$LEE_CATALOGO" "$j") || return 1
+  { read -r u; read -r s; read -r t; IFS= read -r q; read -r v; read -r g; } <<< "$d"
+  [ -n "$u" ] && [ -n "$q" ] || { echo "El catálogo ya no trae $1 para Ventura."; return 1; }
+  f="$DESC/$1-$(printf '%s' "$v" | tr -c 'A-Za-z0-9._-' '_')"
+  if [ "$s" = no_check ] || ! echo "$s  $f" | shasum -a 256 -c - >/dev/null 2>&1; then
+    if [ -n "$g" ]; then descargar "$u" "$f" -b "$g" -A "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+    else descargar "$u" "$f"; fi || { echo "No se pudo descargar $u"; rm -f "$f"; return 1; }
+    if [ "$s" != no_check ] && ! echo "$s  $f" | shasum -a 256 -c - >/dev/null 2>&1; then
+      echo "La huella SHA-256 no coincide; borro la descarga."; rm -f "$f"; return 1
+    fi
+  fi
+  if [ "$t" = binary ]; then
+    mkdir -p "$HOME/.local/bin" && cp "$f" "$HOME/.local/bin/$2" && chmod 755 "$HOME/.local/bin/$2" && rm -f "$f"
+    return
+  fi
+  # El tipo de archivo se ve por su contenido: hay ligas sin extensión.
+  k=$(head -c 4 "$f" | LC_ALL=C tr -cd 'A-Za-z!')
+  case "$k" in
+    PK*)  src="$tmp/zip"; mkdir "$src"; ditto -x -k "$f" "$src" || ok="" ;;
+    xar!) src="$tmp"; q=descarga.pkg; ln "$f" "$tmp/$q" 2>/dev/null || cp "$f" "$tmp/$q" ;;
+    *)    src="$tmp/mnt"; mkdir "$src"; m=1
+          yes | hdiutil attach -nobrowse -readonly -noverify -mountpoint "$src" "$f" >/dev/null || { ok=""; m=""; } ;;
+  esac
+  if [ -n "$ok" ] && [ ! -e "$src/${q%%$'\t'*}" ]; then
+    echo "No encontré «${q%%$'\t'*}» en la descarga."; ok=""
+  fi
+  if [ -n "$ok" ]; then
+    case "$t" in
+      app)   corre_en_intel "$src/$q" || ok=""
+             # Sin huella en el catálogo: que al menos Apple reconozca la firma.
+             if [ -n "$ok" ] && [ "$s" = no_check ] && ! spctl -a -t exec "$src/$q" 2>/dev/null; then
+               echo "macOS no reconoce la firma de $2; no la instalo."; ok=""
+             fi
+             [ -n "$ok" ] && { copia "$src/$q" "$APPS/$2.app" || ok=""; } ;;
+      suite) copia "$src/$q" "$APPS/$2" || ok="" ;;
+      pkg)   if [ "$s" = no_check ] && ! pkgutil --check-signature "$src/$q" >/dev/null 2>&1; then
+               echo "El instalador de $2 no está firmado; no lo instalo."; ok=""
+             else sudo installer -pkg "$src/$q" -target / || ok=""; fi ;;
+      script) sudo "$src/${q%%$'\t'*}" ${q#*$'\t'} || ok="" ;;
+    esac
+  fi
+  [ -n "$m" ] && { hdiutil detach -quiet "$src" 2>/dev/null || hdiutil detach -quiet -force "$src" 2>/dev/null; }
+  mount | grep -qF " on $src " || rm -rf "$tmp"
+  [ -n "$ok" ] || return 1
+  rm -f "$f"
+  existe "$2"
+}
 
 # -------------------------------- Homebrew -----------------------------------
 asegurar_brew() {
@@ -501,18 +625,26 @@ asegurar_brew() {
 HAY_BREW=""
 NEC_BREW="$CASKS"
 case "$HERRAMIENTAS" in *"|brew|"*|*"|cask|"*) NEC_BREW=1;; esac
-[ -n "$NEC_BREW" ] && asegurar_brew && HAY_BREW=1
+[ "$ARQ" = arm64 ] && [ -n "$NEC_BREW" ] && asegurar_brew && HAY_BREW=1
 
 while IFS='|' read -r -u 3 c n; do
   c=$(trim "$c"); n=$(trim "$n")
   case "$c" in ''|\#*) continue;; esac
-  if [ -n "$HAY_BREW" ] && brew list --cask "$c" >/dev/null 2>&1; then anota "YA ESTABA" "$n" "$(brew list --cask --versions "$c" | awk '{print $2}')"; continue; fi
-  if existe "$n"; then anota "YA ESTABA" "$n" "$(version_de "$n")"; continue; fi
+  if ! reinstala "$n" && [ -n "$HAY_BREW" ] && brew list --cask "$c" >/dev/null 2>&1; then anota "YA ESTABA" "$n" "$(brew list --cask --versions "$c" | awk '{print $2}')"; continue; fi
+  if existe "$n" && ! reinstala "$n"; then anota "YA ESTABA" "$n" "$(version_de "$n")"; continue; fi
+  if [ "$ARQ" = x86_64 ]; then
+    echo; echo "== $n =="
+    if instalar_catalogo "$c" "$n"; then anota "LISTA" "$n" "$(version_de "$n")"
+    else anota "ERROR" "$n" "ver la bitácora"; fi
+    continue
+  fi
   if [ -z "$HAY_BREW" ]; then anota "ERROR" "$n" "no se pudo instalar Homebrew"; continue; fi
   echo; echo "== $n (Homebrew: $c) =="
   hecho=""
   for intento in 1 2; do
-    brew install --cask "$c" 2>&1 | tee "$SALIDA"
+    if ! reinstala "$n"; then brew install --cask "$c" 2>&1 | tee "$SALIDA"
+    elif brew list --cask "$c" >/dev/null 2>&1; then brew reinstall --cask "$c" 2>&1 | tee "$SALIDA"
+    else brew install --cask --force "$c" 2>&1 | tee "$SALIDA"; fi
     if [ "${PIPESTATUS[0]}" = 0 ]; then hecho=1; break; fi
     grep -qi 'already an App at\|is already installed' "$SALIDA" && { hecho=ya; break; }
     grep -qi 'requires macOS\|has been disabled\|No Cask with this name' "$SALIDA" && break
@@ -538,24 +670,46 @@ baja_tar() { # url sha256 comando carpeta: deja ahí el binario
   rm -rf "$t" "$f"
   [ -n "$b" ] && [ -x "$4/$3" ]
 }
+instalar_clt() { # la versión más nueva que Apple ofrece para este macOS
+  local marca=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress e
+  echo "Buscando en Apple la última versión para macOS $(sw_vers -productVersion)..."
+  touch "$marca"   # sin este archivo, softwareupdate no las muestra
+  e=$(softwareupdate -l 2>/dev/null | sed -n 's/^.*Label: \(Command Line Tools.*\)$/\1/p' | sort -V | tail -1)
+  if [ -n "$e" ]; then
+    echo "Instalando $e..."
+    sudo softwareupdate -i "$e" --verbose
+    sudo xcode-select --switch "$CLT"
+  else
+    if [ -e "$CLT/usr/bin/git" ]; then echo "Apple no ofrece una más nueva: ya tienes la última."
+    else echo "Apple no las ofreció por aquí. Instálalas con: xcode-select --install"; fi
+  fi
+  rm -f "$marca"
+  [ -e "$CLT/usr/bin/git" ]
+}
 PIXI_MAL=""
-instalar_herr() { # método comando paquete
+instalar_herr() { # método comando paquete nombre
+  local re="" ac=install
+  reinstala "$4" && re=1
   case "$1" in
+    clt)  instalar_clt; return ;;
     brew) [ -n "$HAY_BREW" ] || { echo "No se pudo instalar Homebrew."; return 1; }
-          brew install "$3" || return 1
+          [ -n "$re" ] && brew list --formula "$3" >/dev/null 2>&1 && ac=reinstall
+          brew "$ac" "$3" || return 1
           # Las versiones fijas (php@8.4) no quedan en el PATH si no se enlazan.
           command -v "$2" >/dev/null 2>&1 || brew link --force "$3" ;;
-    cask) [ -n "$HAY_BREW" ] || { echo "No se pudo instalar Homebrew."; return 1; }
-          brew install --cask "$3" ;;
+    cask) if [ "$ARQ" = x86_64 ]; then instalar_catalogo "$3" "$2"; hash -r; command -v "$2" >/dev/null 2>&1; return; fi
+          [ -n "$HAY_BREW" ] || { echo "No se pudo instalar Homebrew."; return 1; }
+          [ -n "$re" ] && brew list --cask "$3" >/dev/null 2>&1 && ac=reinstall
+          brew "$ac" --cask ${re:+--force} "$3" ;;
     pixi) [ -z "$PIXI_MAL" ] || { echo "No se pudo instalar pixi."; return 1; }
           [ -x "$HOME/.pixi/bin/pixi" ] || baja_tar "$PIXI_URL" "$PIXI_SHA" pixi "$HOME/.pixi/bin" || { PIXI_MAL=1; return 1; }
           # Sin comillas: el paquete puede traer varios argumentos.
-          "$HOME/.pixi/bin/pixi" global install $3; return ;;
+          "$HOME/.pixi/bin/pixi" global install ${re:+--force-reinstall} $3; return ;;
     npm)  command -v npm >/dev/null 2>&1 || { echo "Falta Node.js."; return 1; }
           grep -qs '^prefix' "$HOME/.npmrc" || npm config set prefix "$HOME/.npm-global"
           npm install -g "$3" ;;
     uv)   command -v uv >/dev/null 2>&1 || { echo "Falta uv."; return 1; }
-          uv tool install "$3" ;;
+          uv tool install ${re:+--reinstall} "$3" ;;
     bin)  baja_tar "${3% *}" "${3##* }" "$2" "$HOME/.local/bin" ;;
   esac || return 1
   hash -r
@@ -563,9 +717,9 @@ instalar_herr() { # método comando paquete
 }
 while IFS='|' read -r -u 3 n m c p; do
   [ -z "$n" ] && continue
-  if hay_herr "$m|$c|$p"; then anota "YA ESTABA" "$n" "$c"; continue; fi
+  if hay_herr "$m|$c|$p" && ! reinstala "$n"; then anota "YA ESTABA" "$n" "$c"; continue; fi
   echo; echo "== $n ($m) =="
-  if instalar_herr "$m" "$c" "$p" </dev/null; then anota "LISTA" "$n" "comando: $c"
+  if instalar_herr "$m" "$c" "$p" "$n" </dev/null; then anota "LISTA" "$n" "comando: $c"
   else anota "ERROR" "$n" "ver la bitácora"; fi
 done 3<<< "$HERRAMIENTAS"
 if [ -n "$HERRAMIENTAS" ] && ! grep -qs 'npm-global/bin.*pixi/bin' "$HOME/.zprofile"; then
@@ -596,7 +750,7 @@ instalar_mactex() {
   [ -x "$TEXBIN/pdflatex" ]
 }
 if [ "$MACTEX" = 1 ]; then
-  if [ -x "$TEXBIN/pdflatex" ]; then anota "YA ESTABA" "MacTeX" ""
+  if [ -x "$TEXBIN/pdflatex" ] && ! reinstala MacTeX; then anota "YA ESTABA" "MacTeX" ""
   else
     echo; echo "== MacTeX (CTAN) =="
     if instalar_mactex; then anota "LISTA" "MacTeX" "$("$TEXBIN/pdflatex" --version 2>/dev/null | sed -n '1s/.*(\(TeX Live [0-9]*\).*/\1/p')"
@@ -620,7 +774,7 @@ done 3<<< "$TIENDA"
 # ---------------------------------- a mano -----------------------------------
 while IFS='|' read -r -u 3 n u; do
   [ -z "$n" ] && continue
-  if existe "$n"; then anota "YA ESTABA" "$n" "$(version_de "$n")"; continue; fi
+  if existe "$n" && ! reinstala "$n"; then anota "YA ESTABA" "$n" "$(version_de "$n")"; continue; fi
   open "$u"; anota "PENDIENTE" "$n" "a mano: $u"
 done 3<<< "$MANUALES"
 
@@ -663,6 +817,7 @@ INTEL=""; [ "$CHIP" = arm64 ] && INTEL=$(solo_intel)
   tiene "MacTeX" && echo "  - Abre una Terminal nueva para que encuentre los comandos de TeX."
   grep -q '^ERROR' "$RES" && echo "  - Lo que dice ERROR: vuelve a correr el script; si sigue, revisa la bitácora."
   [ -n "$HERRAMIENTAS" ] && echo "  - Herramientas de Terminal: abre una Terminal nueva para que las encuentre."
+  tiene "Python 3.12" && echo "  - Python: lo que usaba 3.11 se vuelve a crear con 3.12 (en la carpeta del proyecto: python3.12 -m venv .venv, y luego .venv/bin/pip install -r requirements.txt)."
   tiene "GitHub CLI" && echo "  - GitHub: inicia sesión con: gh auth login"
   tiene "MySQL" && [ "$ARQ" = arm64 ] && echo "  - MySQL no arranca solo: brew services start mysql"
   tiene "MySQL" && [ "$ARQ" = x86_64 ] && echo "  - MySQL queda sin base de datos creada: primero mysqld --initialize-insecure y luego mysqld."

@@ -24,8 +24,10 @@ NOTAS='Límites de Ventura:
   - Las apps de Apple se bajan en su última versión compatible.
   - PHP es 8.5 en lugar de 8.4.'
 
-# 1) Homebrew:   cask | nombre en Aplicaciones | opcional
-#    Homebrew escoge la última versión para Ventura (Office queda en 16.101).
+# 1) Apps:   nombre en el catálogo de Homebrew | nombre en Aplicaciones | opcional
+#    Homebrew ya no se instala en Mac Intel (sept-2026), así que no se usa: el
+#    script lee su catálogo público (formulae.brew.sh), que da la versión para
+#    Ventura Intel (Office 16.101), y la descarga del sitio de cada fabricante.
 #    Las opcionales no entran en el modo «todo»; con # al principio, no salen.
 #    No van aquí, porque piden macOS 14 o 15: Loopback, OneNote, Teams,
 #    OneDrive, ProtonVPN y Muse.
@@ -106,14 +108,16 @@ Canon Utilities | https://ij.start.canon/
 '
 
 # 6) Herramientas de Terminal:   comando | nombre | método | paquete | opcional
-#    Métodos: brew (fórmula), cask, pixi (conda-forge), npm, uv, y bin
-#    (binario oficial: «url sha256»). Las de npm piden Node.js y osxphotos
+#    Métodos: cask (catálogo), pixi (conda-forge), npm, uv, y bin
+#    (binario oficial: «url sha256»). clt pide a Apple la última
+#    versión de las Command Line Tools para este macOS. Las de npm piden Node.js y osxphotos
 #    pide uv: si faltan, el script los agrega solo.
 #    Homebrew ya no tiene fórmulas compiladas para Ventura (tardarían horas);
 #    por eso aquí van por pixi, que baja binarios para Intel de conda-forge.
 PIXI_URL=https://github.com/prefix-dev/pixi/releases/download/v0.87.0/pixi-x86_64-apple-darwin.tar.gz
 PIXI_SHA=e1c337222f6f89d53a49ac68c06588c399e83480369689393cf5209f857b1672
 HERRAMIENTAS='
+git         | Command Line Tools | clt | la-ultima-para-este-macOS
 exiftool    | ExifTool         | pixi | exiftool
 ffmpeg      | FFmpeg           | pixi | ffmpeg
 gh          | GitHub CLI       | pixi | gh

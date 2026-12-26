@@ -101,9 +101,11 @@ Canon Utilities | https://ij.start.canon/
 
 # 6) Herramientas de Terminal:   comando | nombre | método | paquete | opcional
 #    Métodos: brew (fórmula), cask, pixi (conda-forge), npm, uv, y bin
-#    (binario oficial: «url sha256»). Las de npm piden Node.js y osxphotos
+#    (binario oficial: «url sha256»). clt pide a Apple la última
+#    versión de las Command Line Tools para este macOS. Las de npm piden Node.js y osxphotos
 #    pide uv: si faltan, el script los agrega solo.
 HERRAMIENTAS='
+git         | Command Line Tools | clt | la-ultima-para-este-macOS
 cloudflared | cloudflared      | brew | cloudflared
 exiftool    | ExifTool         | brew | exiftool
 ffmpeg      | FFmpeg           | brew | ffmpeg
