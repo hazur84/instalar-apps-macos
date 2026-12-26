@@ -1,0 +1,515 @@
+#!/bin/bash
+# =============================================================================
+#  ventura_intel.sh — instala las apps que elijas en una Mac Intel con
+#  macOS Ventura (13). Corre con el bash 3.2 de macOS.
+#
+#  Córrelo en Terminal con TU usuario (NO con sudo) y conectado a internet:
+#     bash ventura_intel.sh          menú para elegir qué instalar
+#     bash ventura_intel.sh lista    solo dice qué ya está y qué falta
+#     bash ventura_intel.sh todo     sin menú: todo menos las opcionales
+#
+#  Archivo generado con armar.sh: los cambios se hacen en partes/.
+# =============================================================================
+ARCHIVO=ventura_intel.sh
+ARQ=x86_64
+MACOS=13
+MACOS_NOMBRE="Ventura"
+
+# Límites de Ventura: salen en el menú y con «lista».
+NOTAS='Límites de Ventura:
+  - Word, Excel, PowerPoint y Outlook se quedan en la 16.101, no en la última.
+  - OmniGraffle 7.25.3, AppCleaner 3.6.8 y Rectangle 1.100: las últimas que corren.
+  - No salen porque piden macOS 14 o 15: OneNote, Teams, OneDrive, ProtonVPN,
+    Loopback y Muse.
+  - Las apps de Apple se bajan en su última versión compatible.'
+
+# 1) Homebrew:   cask | nombre en Aplicaciones | opcional
+#    Homebrew escoge la última versión para Ventura (Office queda en 16.101).
+#    Las opcionales salen sin marcar; con # al principio, no salen.
+#    No van aquí, porque piden macOS 14 o 15: Loopback, OneNote, Teams,
+#    OneDrive, ProtonVPN y Muse.
+CASKS='
+adobe-acrobat-pro     | Adobe Acrobat DC
+adobe-creative-cloud  | Adobe Creative Cloud
+basecamp              | Basecamp
+brave-browser         | Brave Browser
+claude                | Claude
+drawio                | draw.io
+es-de                 | ES-DE
+etcher                | Etcher
+firefox               | Firefox
+free-download-manager | Free Download Manager
+freecad               | FreeCAD
+gimp                  | GIMP
+google-drive          | Google Drive
+inkscape              | Inkscape
+istat-menus           | iStat Menus
+kicad                 | KiCad
+libreoffice           | LibreOffice
+microsoft-edge        | Microsoft Edge
+microsoft-excel       | Microsoft Excel
+microsoft-outlook     | Microsoft Outlook
+microsoft-powerpoint  | Microsoft PowerPoint
+microsoft-word        | Microsoft Word
+obsidian              | Obsidian
+omnigraffle           | OmniGraffle
+proton-pass           | Proton Pass
+retroarch-metal       | RetroArch
+spotify               | Spotify
+sublime-text          | Sublime Text
+telegram              | Telegram
+the-unarchiver        | The Unarchiver
+visual-studio-code    | Visual Studio Code
+vlc                   | VLC
+whatsapp              | WhatsApp
+zoom                  | zoom.us
+google-chrome         | Google Chrome | opcional
+paragon-extfs         | extFS for Mac | opcional
+'
+
+# 2) Descarga directa con versión fija:   nombre | tipo | url | sha256
+#    AppCleaner 3.7 pide macOS 15 y Rectangle 2.0 pide macOS 14; aquí van las
+#    últimas para Ventura. Homebrew deshabilitó LyX y nunca tuvo OCAT.
+DIRECTAS='
+AppCleaner       | zip | https://freemacsoft.net/downloads/AppCleaner_3.6.8.zip | e012f729442473c20e7cce334b00182521e4b6672ea681b34931b180feb3d6be
+Rectangle        | dmg | https://github.com/rxhanson/Rectangle/releases/download/v1.100/Rectangle1.100.dmg | 5cfbe9b68a558458302c5305cb7060491f68029338e2a4561c54a2981eb8622f
+LyX              | dmg | https://ftp.lip6.fr/pub/lyx/bin/2.5.2/LyX-2.5.2+qt6-x86_64-arm64-cocoa.dmg | 329a4f45a04f2585eac7b44722f068fe24722481dcc8521dc284c02161fb2855
+OCAuxiliaryTools | dmg | https://github.com/ic005k/OCAuxiliaryTools/releases/download/20250001/OCAT_Mac.dmg | 81526bda56348a25de119ce3cacf763e15bd8abc58c2ed5fb625ca698fd092fb
+'
+
+# 3) MacTeX completo, directo de CTAN (1 = ofrecerlo). El cask de Homebrew
+#    obligaría a compilar Ghostscript en Ventura (horas).
+MACTEX=1
+
+# 4) App Store, desde «Comprado»:   nombre | id | opcional
+TIENDA='
+Keynote                       | 409183694
+Pages                         | 409201541
+Numbers                       | 409203825
+iMovie                        | 408981434
+IP Scanner                    | 6443819966
+File Viewer                   | 495987613
+Proton Pass for Safari        | 6502835663
+Rosetta Stone Learn Languages | 1476088902
+Shazam                        | 897118787
+Sider                         | 6447783111
+Speedtest                     | 1153157709
+'
+
+# 5) A mano (no se pueden automatizar): el script abre su página al final.
+#    nombre en Aplicaciones | página
+MANUALES='
+FileZilla       | https://filezilla-project.org/download.php?type=client
+onefacture cfdi | https://onefacture.com/
+Canon Utilities | https://ij.start.canon/
+'
+
+# =============================================================================
+#  Parte común a los dos scripts (partes/comun.sh)
+# =============================================================================
+# Con «curl ... | bash», bash lee el script de la entrada y las preguntas se
+# comerían sus líneas: en ese caso pide bajarlo primero.
+if [ ! -t 0 ]; then
+  case "${0##*/}" in bash|-bash|sh|-sh)
+    echo "Bájalo primero y luego córrelo:"
+    echo "  curl -fsSLO https://raw.githubusercontent.com/hazur84/instalar-apps-ventura/main/$ARCHIVO"
+    echo "  bash $ARCHIVO"
+    exit 1;;
+  esac
+fi
+
+# ----------------------------- configuración ---------------------------------
+APPS="${APPS_DIR:-/Applications}"
+TEXBIN="${TEXBIN:-/Library/TeX/texbin}"
+MACTEX_URL="${MACTEX_URL:-https://mirror.ctan.org/systems/mac/mactex/MacTeX.pkg}"
+DESC="${DESC_DIR:-$HOME/Downloads/instalar-apps-descargas}"
+FECHA=$(date +%Y%m%d-%H%M%S)
+LOG="$HOME/Library/Logs/instalar-apps-$FECHA.log"
+RESUMEN="$HOME/Desktop/Resultado-instalar-apps.txt"
+MODO=instalar
+case "${1:-}" in
+  '') ;;
+  lista|todo) MODO="$1" ;;
+  *) echo "Uso: bash $ARCHIVO [lista|todo]"; exit 1 ;;
+esac
+# El chip real: dentro de Rosetta, uname -m diría x86_64 en una Apple Silicon.
+CHIP=x86_64
+[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && CHIP=arm64
+nombre_arq() { if [ "$1" = arm64 ]; then echo "Apple Silicon"; else echo "Intel"; fi; }
+MAJOR=$(sw_vers -productVersion | cut -d. -f1)
+export HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_ENV_HINTS=1
+
+trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
+existe() { [ -e "$APPS/$1.app" ] || [ -e "$APPS/$1" ]; }
+anota() { printf '%s|%s|%s\n' "$1" "$2" "$3" >> "$RES"; }
+version_de() { local v; v=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APPS/$1.app/Contents/Info.plist" 2>/dev/null); case "$v" in *x*) v="";; esac; printf '%s' "$v"; }
+
+# ---------------------------- catálogo y menú --------------------------------
+# Todas las apps en arreglos paralelos: nombre, tipo, datos, marcada, ya está.
+A_NOM=(); A_TIPO=(); A_DATO=(); A_SEL=(); A_YA=()
+agrega() { # nombre tipo datos opcional
+  local i=${#A_NOM[@]} ya=""
+  if [ "$2" = mactex ]; then [ -x "$TEXBIN/pdflatex" ] && ya=1
+  else existe "$1" && ya=1; fi
+  A_NOM[$i]="$1"; A_TIPO[$i]="$2"; A_DATO[$i]="$3"; A_YA[$i]="$ya"
+  if [ "$4" = opcional ]; then A_SEL[$i]=""; else A_SEL[$i]=1; fi
+}
+while IFS='|' read -r -u 3 c n o; do
+  c=$(trim "$c"); case "$c" in ''|\#*) continue;; esac
+  agrega "$(trim "$n")" brew "$c" "$(trim "$o")"
+done 3<<< "$CASKS"
+while IFS='|' read -r -u 3 n t u s; do
+  n=$(trim "$n"); case "$n" in ''|\#*) continue;; esac
+  agrega "$n" directa "$(trim "$t")|$(trim "$u")|$(trim "$s")" ""
+done 3<<< "$DIRECTAS"
+[ "$MACTEX" = 1 ] && agrega MacTeX mactex "" ""
+while IFS='|' read -r -u 3 n id o; do
+  n=$(trim "$n"); case "$n" in ''|\#*) continue;; esac
+  agrega "$n" tienda "$(trim "$id")" "$(trim "$o")"
+done 3<<< "$TIENDA"
+while IFS='|' read -r -u 3 n u; do
+  n=$(trim "$n"); case "$n" in ''|\#*) continue;; esac
+  agrega "$n" manual "$(trim "$u")" ""
+done 3<<< "$MANUALES"
+TOTAL=${#A_NOM[@]}
+
+titulo() {
+  case "$1" in
+    brew) echo "Homebrew";; directa) echo "Descarga directa";;
+    mactex) echo "LaTeX (~7 GB de descarga)";; tienda) echo "App Store (con tu Apple ID)";;
+    manual) echo "A mano (al final abro su página)";;
+  esac
+}
+pinta_menu() { # dos columnas por sección
+  local i=0 j k fin filas t m
+  echo; echo "== ¿Qué quieres instalar? =="
+  while [ "$i" -lt "$TOTAL" ]; do
+    t="${A_TIPO[$i]}"; fin=$i
+    while [ "$fin" -lt "$TOTAL" ] && [ "${A_TIPO[$fin]}" = "$t" ]; do fin=$((fin+1)); done
+    echo; echo "  $(titulo "$t")"
+    filas=$(((fin-i+1)/2))
+    for ((j=i; j<i+filas; j++)); do
+      for k in "$j" $((j+filas)); do
+        [ "$k" -lt "$fin" ] || continue
+        if [ -n "${A_YA[$k]}" ]; then m="[=]"; elif [ -n "${A_SEL[$k]}" ]; then m="[x]"; else m="[ ]"; fi
+        printf '  %3d %s %-29s' $((k+1)) "$m" "${A_NOM[$k]}"
+      done
+      echo
+    done
+    i=$fin
+  done
+  [ -n "$NOTAS" ] && { echo; echo "$NOTAS"; }
+  echo
+  echo "  [x] se instala    [ ] no    [=] ya está"
+  echo "  Números para marcar o desmarcar (ejemplo: 1 4 7-10)"
+  echo "  t = todas    n = ninguna    Enter = continuar    q = salir"
+}
+cambia() { # número de renglón
+  local i=$(($1-1))
+  if [ "$i" -lt 0 ] || [ "$i" -ge "$TOTAL" ]; then echo "  No hay número $1."; return; fi
+  [ -n "${A_YA[$i]}" ] && { echo "  ${A_NOM[$i]} ya está instalada."; return; }
+  if [ -n "${A_SEL[$i]}" ]; then A_SEL[$i]=""; else A_SEL[$i]=1; fi
+}
+menu() {
+  local r x i a b
+  for ((i=0; i<TOTAL; i++)); do [ -n "${A_YA[$i]}" ] && A_SEL[$i]=""; done
+  while :; do
+    pinta_menu
+    read -r -p "  > " r || exit 1
+    r=$(trim "$r")
+    case "$r" in
+      '') return ;;
+      q|Q) echo "No instalé nada."; exit 0 ;;
+      t|T) for ((i=0; i<TOTAL; i++)); do [ -n "${A_YA[$i]}" ] || A_SEL[$i]=1; done; continue ;;
+      n|N) for ((i=0; i<TOTAL; i++)); do A_SEL[$i]=""; done; continue ;;
+    esac
+    set -f
+    for x in ${r//,/ }; do
+      if [[ "$x" =~ ^[0-9]{1,3}$ ]]; then cambia $((10#$x))
+      elif [[ "$x" =~ ^([0-9]{1,3})-([0-9]{1,3})$ ]]; then
+        a=$((10#${BASH_REMATCH[1]})); b=$((10#${BASH_REMATCH[2]}))
+        if [ "$a" -lt 1 ] || [ "$b" -gt "$TOTAL" ] || [ "$a" -gt "$b" ]; then echo "  Rango no válido: $x"
+        else for ((i=a; i<=b; i++)); do cambia "$i"; done; fi
+      else echo "  No entendí «$x»."; fi
+    done
+    set +f
+  done
+}
+# ------------------------------- modo lista ----------------------------------
+if [ "$MODO" = lista ]; then
+  echo "macOS $(sw_vers -productVersion) ($(nombre_arq "$CHIP")) — qué hay en $APPS"
+  ant=""
+  for ((i=0; i<TOTAL; i++)); do
+    [ "${A_TIPO[$i]}" = "$ant" ] || { ant="${A_TIPO[$i]}"; echo; echo "$(titulo "$ant")"; }
+    if [ -n "${A_YA[$i]}" ]; then e="ya está"; elif [ -n "${A_SEL[$i]}" ]; then e="FALTA"; else e="opcional"; fi
+    printf '  %s\t%s\n' "$e" "${A_NOM[$i]}"
+  done
+  [ -n "$NOTAS" ] && { echo; echo "$NOTAS"; }
+  exit 0
+fi
+
+# ------------------------------- revisiones ----------------------------------
+if [ "$(id -u)" = 0 ]; then
+  echo "ALTO: córrelo SIN sudo (Homebrew no acepta root). El script te pide la contraseña."
+  exit 1
+fi
+echo "$ARCHIVO: para macOS $MACOS_NOMBRE ($MACOS) en $(nombre_arq "$ARQ")"
+echo "Esta Mac: macOS $(sw_vers -productVersion) en $(nombre_arq "$CHIP")"
+if [ "$ARQ" != "$CHIP" ]; then
+  if [ "$CHIP" = arm64 ]; then otro=tahoe_silicon.sh; else otro=ventura_intel.sh; fi
+  echo "ALTO: este script no es para esta Mac. Usa $otro."; exit 1
+fi
+if [ "$MAJOR" -lt "$MACOS" ]; then
+  echo "Aviso: tu macOS es anterior a $MACOS_NOMBRE; algunas apps no se van a poder instalar."
+elif [ "$MAJOR" -gt "$MACOS" ]; then
+  echo "Aviso: tu macOS es más nuevo que $MACOS_NOMBRE; sigo de todos modos."
+fi
+curl -sI --max-time 20 https://formulae.brew.sh >/dev/null 2>&1 || { echo "ALTO: no hay internet (no llego a formulae.brew.sh)."; exit 1; }
+[ "$MODO" = todo ] || menu
+
+# De aquí en adelante las listas solo traen lo elegido.
+CASKS=""; DIRECTAS_OK=""; TIENDA=""; MANUALES=""; MACTEX=0; CUANTAS=0; NOMBRES=""; GB=0
+for ((i=0; i<TOTAL; i++)); do
+  [ -n "${A_SEL[$i]}" ] || continue
+  case "${A_TIPO[$i]}" in
+    brew)    CASKS="$CASKS
+${A_DATO[$i]}|${A_NOM[$i]}" ;;
+    directa) DIRECTAS_OK="$DIRECTAS_OK
+${A_NOM[$i]}|${A_DATO[$i]}" ;;
+    tienda)  TIENDA="$TIENDA
+${A_NOM[$i]}|${A_DATO[$i]}" ;;
+    manual)  MANUALES="$MANUALES
+${A_NOM[$i]}|${A_DATO[$i]}" ;;
+    mactex)  MACTEX=1 ;;
+  esac
+  [ -n "${A_YA[$i]}" ] && continue
+  CUANTAS=$((CUANTAS+1)); NOMBRES="$NOMBRES, ${A_NOM[$i]}"
+  # Cálculo grueso en medios GB: 1.5 GB por app, 6 de KiCad y 14 de MacTeX.
+  case "${A_NOM[$i]}" in MacTeX) GB=$((GB+28));; KiCad) GB=$((GB+12));; *) GB=$((GB+3));; esac
+done
+if [ "$CUANTAS" = 0 ]; then echo; echo "No hay nada que instalar."; exit 0; fi
+if [ "$MODO" != todo ]; then
+  echo; echo "Voy a instalar $CUANTAS: ${NOMBRES#, }"
+  read -r -p "¿Sigo? [S/n] " r || exit 1
+  case "$r" in n|N|no|NO|No) echo "No instalé nada."; exit 0;; esac
+fi
+MIN_GB="${MIN_GB:-$((GB/2+5))}"
+LIBRE=$(df -g "$HOME" | awk 'NR==2{print $4}')
+if [ "${LIBRE:-0}" -lt "$MIN_GB" ]; then
+  printf 'Solo hay %s GB libres y se ocupan unos %s. ¿Sigo? [s/N] ' "$LIBRE" "$MIN_GB"
+  read -r r; case "$r" in s|S) ;; *) exit 1;; esac
+fi
+mkdir -p "$DESC" "$HOME/Library/Logs" || exit 1
+RES=$(mktemp -t instalar-apps) || exit 1
+SALIDA=$(mktemp -t instalar-apps-salida) || exit 1
+exec > >(tee -a "$LOG") 2>&1
+trap 'echo; echo "Interrumpido. Vuelve a correrlo: sigue con lo que falte."; exit 130' INT TERM
+
+echo "== Tu contraseña de esta Mac (no se ve al escribirla) =="
+sudo -v || exit 1
+( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 45; done ) &
+caffeinate -dimsu -w $$ >/dev/null 2>&1 &
+
+# ------------------------------- App Store -----------------------------------
+faltan_tienda() {
+  local f="" n id
+  while IFS='|' read -r -u 3 n id; do
+    n=$(trim "$n"); case "$n" in ''|\#*) continue;; esac
+    existe "$n" || f="$f$n, "
+  done 3<<< "$TIENDA"
+  printf '%s' "${f%, }"
+}
+TIENDA_ANTES=$(faltan_tienda)
+pedir_tienda() {
+  local f; f=$(faltan_tienda)
+  [ -n "$f" ] || return 0
+  echo
+  echo "== App Store: faltan $f =="
+  open "macappstore://showPurchasesPage" 2>/dev/null || open -a "App Store"
+  echo "  1. Si te lo pide, inicia sesión con tu Apple ID."
+  echo "  2. Abajo a la izquierda, en tu nombre, salen tus apps compradas:"
+  echo "     dale a la nube junto a: $f"
+  echo "  3. Si dice que requiere un macOS más nuevo, acepta"
+  echo "     «Descargar la última versión compatible»."
+  echo "  Se bajan solas mientras sigo con lo demás."
+  read -r -t "${ESPERA_TIENDA:-120}" -p "  Enter cuando las hayas pedido (si no, en 2 min sigo solo)... " _ || echo
+}
+pedir_tienda
+
+# --------------------------- descargas directas ------------------------------
+descargar() { # url archivo
+  curl -fL -# --retry 3 --retry-delay 5 --connect-timeout 30 -C - -o "$2" "$1" || { rm -f "$2"; curl -fL -# --retry 3 --retry-delay 5 -o "$2" "$1"; }
+}
+instalar_directa() { # nombre tipo url sha256
+  local n="$1" t="$2" u="$3" s="$4" f m app tmp
+  f="$DESC/$(basename "$u")"
+  if ! echo "$s  $f" | shasum -a 256 -c - >/dev/null 2>&1; then
+    descargar "$u" "$f" || { echo "No se pudo descargar $u"; return 1; }
+    echo "$s  $f" | shasum -a 256 -c - >/dev/null 2>&1 || { echo "La huella SHA-256 de $f no coincide; lo borro."; rm -f "$f"; return 1; }
+  fi
+  tmp=$(mktemp -d -t instalar-apps-x) || return 1
+  case "$t" in
+    zip) ditto -x -k "$f" "$tmp" && app=$(find "$tmp" -maxdepth 2 -name "$n.app" -type d | head -1) ;;
+    dmg) m="$tmp/mnt"; mkdir -p "$m"
+         yes | hdiutil attach -nobrowse -readonly -noverify -mountpoint "$m" "$f" >/dev/null && app="$m/$n.app" ;;
+  esac
+  if [ -d "$app" ]; then
+    ditto "$app" "$APPS/$n.app" 2>/dev/null || sudo ditto "$app" "$APPS/$n.app"
+    xattr -dr com.apple.quarantine "$APPS/$n.app" 2>/dev/null
+  fi
+  [ "$t" = dmg ] && hdiutil detach -quiet "$m" 2>/dev/null
+  rm -rf "$tmp"
+  [ -d "$APPS/$n.app" ] && rm -f "$f"
+  [ -d "$APPS/$n.app" ]
+}
+while IFS='|' read -r -u 3 n t u s; do
+  [ -z "$n" ] && continue
+  if existe "$n"; then anota "YA ESTABA" "$n" "$(version_de "$n")"; continue; fi
+  echo; echo "== $n (descarga directa) =="
+  if instalar_directa "$n" "$t" "$u" "$s"; then anota "LISTA" "$n" "$(version_de "$n")"
+  else anota "ERROR" "$n" "ver la bitácora"; fi
+done 3<<< "$DIRECTAS_OK"
+
+# -------------------------------- Homebrew -----------------------------------
+# Homebrew vive en /opt/homebrew (Apple Silicon) o en /usr/local (Intel).
+# Con «arch» corre nativo aunque la Terminal esté abierta con Rosetta.
+if [ "$ARQ" = arm64 ]; then BREW_BIN="${BREW_BIN:-/opt/homebrew/bin/brew}"
+else BREW_BIN="${BREW_BIN:-/usr/local/bin/brew}"; fi
+brew() { arch "-$ARQ" "$BREW_BIN" "$@"; }
+asegurar_brew() {
+  if [ ! -x "$BREW_BIN" ]; then
+    echo; echo "== Instalando Homebrew y las Command Line Tools de Apple (10 a 20 min) =="
+    NONINTERACTIVE=1 arch "-$ARQ" /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/null
+  fi
+  [ -x "$BREW_BIN" ] || return 1
+  eval "$(brew shellenv)"
+  brew analytics off >/dev/null 2>&1
+  if [ "$ARQ" = arm64 ] && ! grep -qs 'brew shellenv' "$HOME/.zprofile"; then
+    echo "eval \"\$($BREW_BIN shellenv)\"" >> "$HOME/.zprofile"
+  fi
+  return 0
+}
+HAY_BREW=""
+[ -n "$CASKS" ] && asegurar_brew && HAY_BREW=1
+
+while IFS='|' read -r -u 3 c n; do
+  c=$(trim "$c"); n=$(trim "$n")
+  case "$c" in ''|\#*) continue;; esac
+  if [ -n "$HAY_BREW" ] && brew list --cask "$c" >/dev/null 2>&1; then anota "YA ESTABA" "$n" "$(brew list --cask --versions "$c" | awk '{print $2}')"; continue; fi
+  if existe "$n"; then anota "YA ESTABA" "$n" "$(version_de "$n")"; continue; fi
+  if [ -z "$HAY_BREW" ]; then anota "ERROR" "$n" "no se pudo instalar Homebrew"; continue; fi
+  echo; echo "== $n (Homebrew: $c) =="
+  hecho=""
+  for intento in 1 2; do
+    brew install --cask "$c" 2>&1 | tee "$SALIDA"
+    if [ "${PIPESTATUS[0]}" = 0 ]; then hecho=1; break; fi
+    grep -qi 'already an App at\|is already installed' "$SALIDA" && { hecho=ya; break; }
+    grep -qi 'requires macOS\|has been disabled\|No Cask with this name' "$SALIDA" && break
+    [ "$intento" = 1 ] && { echo "Reintento en 15 s..."; sleep 15; }
+  done
+  case "$hecho" in
+    1)  anota "LISTA" "$n" "$(brew list --cask --versions "$c" | awk '{print $2}')" ;;
+    ya) anota "YA ESTABA" "$n" "" ;;
+    *)  anota "ERROR" "$n" "$(grep -i 'error' "$SALIDA" | tail -1 | sed 's/^Error: //' | cut -c1-70)" ;;
+  esac
+done 3<<< "$CASKS"
+
+# --------------------------------- MacTeX ------------------------------------
+instalar_mactex() {
+  local real base sha f
+  real=$(curl -sIL -o /dev/null -w '%{url_effective}' --max-time 60 "$MACTEX_URL")
+  [ -n "$real" ] || real="$MACTEX_URL"
+  base="${real%/*}"
+  sha=$(curl -fsL --max-time 60 "$base/MacTeX.pkg.sha512" | awk '{print $1}')
+  [ -n "$sha" ] || { echo "No pude leer la huella de MacTeX."; return 1; }
+  f="$DESC/MacTeX.pkg"
+  if ! echo "$sha  $f" | shasum -a 512 -c - >/dev/null 2>&1; then
+    echo "Descargando MacTeX de $base (unos 7 GB; se reanuda si se corta)..."
+    descargar "$base/MacTeX.pkg" "$f"
+    if ! echo "$sha  $f" | shasum -a 512 -c - >/dev/null 2>&1; then
+      echo "La huella no coincide; lo bajo de nuevo desde cero."
+      rm -f "$f"; descargar "$base/MacTeX.pkg" "$f"
+      echo "$sha  $f" | shasum -a 512 -c - >/dev/null 2>&1 || { echo "La huella de MacTeX sigue sin coincidir."; return 1; }
+    fi
+  fi
+  echo "Instalando MacTeX (unos 10 min)..."
+  sudo installer -pkg "$f" -target / || return 1
+  [ -x "$TEXBIN/pdflatex" ] && rm -f "$f"
+  [ -x "$TEXBIN/pdflatex" ]
+}
+if [ "$MACTEX" = 1 ]; then
+  if [ -x "$TEXBIN/pdflatex" ]; then anota "YA ESTABA" "MacTeX" ""
+  else
+    echo; echo "== MacTeX (CTAN) =="
+    if instalar_mactex; then anota "LISTA" "MacTeX" "$("$TEXBIN/pdflatex" --version 2>/dev/null | sed -n '1s/.*(\(TeX Live [0-9]*\).*/\1/p')"
+    else anota "ERROR" "MacTeX" "ver la bitácora"; fi
+  fi
+fi
+
+# -------------------------- App Store (revisión) -----------------------------
+F=$(faltan_tienda)
+if [ -n "$F" ]; then
+  echo; echo "Todavía no veo en Aplicaciones: $F"
+  read -r -t "${ESPERA_TIENDA:-120}" -p "Si siguen bajando, espera y pulsa Enter (2 min y cierro)... " _ || echo
+fi
+while IFS='|' read -r -u 3 n id; do
+  n=$(trim "$n"); case "$n" in ''|\#*) continue;; esac
+  if existe "$n"; then
+    case ", $TIENDA_ANTES," in *", $n,"*) anota "LISTA" "$n" "$(version_de "$n") (App Store)";; *) anota "YA ESTABA" "$n" "$(version_de "$n")";; esac
+  else anota "PENDIENTE" "$n" "App Store: cuenta > Comprado > nube"; fi
+done 3<<< "$TIENDA"
+
+# ---------------------------------- a mano -----------------------------------
+while IFS='|' read -r -u 3 n u; do
+  [ -z "$n" ] && continue
+  if existe "$n"; then anota "YA ESTABA" "$n" "$(version_de "$n")"; continue; fi
+  open "$u"; anota "PENDIENTE" "$n" "a mano: $u"
+done 3<<< "$MANUALES"
+
+# ------------------------------- limpieza ------------------------------------
+[ -n "$HAY_BREW" ] && brew cleanup -s >/dev/null 2>&1
+rmdir "$DESC" 2>/dev/null
+
+# -------------------------------- resumen ------------------------------------
+tiene() { grep -q "^LISTA|$1|" "$RES"; }
+juntas() { # las de la lista que se instalaron, separadas por comas
+  local x o=""; for x in "$@"; do tiene "$x" && o="$o, $x"; done; printf '%s' "${o#, }"
+}
+solo_intel() { # instaladas sin versión para Apple Silicon
+  local e n d x a o=""
+  while IFS='|' read -r e n d; do
+    [ "$e" = LISTA ] || continue
+    x=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APPS/$n.app/Contents/Info.plist" 2>/dev/null)
+    [ -n "$x" ] || continue
+    a=$(file -b "$APPS/$n.app/Contents/MacOS/$x" 2>/dev/null)
+    case "$a" in *arm64*) ;; *x86_64*) o="$o, $n";; esac
+  done < "$RES"
+  printf '%s' "${o#, }"
+}
+PERMISOS=$(juntas "Rectangle" "iStat Menus")
+LICENCIAS=$(juntas "iStat Menus" "OmniGraffle" "Sublime Text")
+INTEL=""; [ "$CHIP" = arm64 ] && INTEL=$(solo_intel)
+{
+  echo "Resultado de $ARCHIVO — $(date '+%d-%m-%Y %H:%M') — macOS $(sw_vers -productVersion) — $(nombre_arq "$ARQ")"
+  echo
+  while IFS='|' read -r e n d; do printf '  %-10s %-24s %s\n' "$e" "$n" "$d"; done < "$RES"
+  echo
+  echo "Qué sigue:"
+  tiene "Microsoft Word" && echo "  - Office: abre Word y entra con tu cuenta de Microsoft para activarlo."
+  tiene "Microsoft Word" && [ "$MAJOR" -ge 14 ] && echo "  - Office 2021 de pago único: desde la 16.114.1 (oct-2026) puede quedar en solo lectura. Si te pasa, instala la 16.114 y apaga las actualizaciones automáticas."
+  tiene "Adobe Creative Cloud" && echo "  - Adobe: abre Creative Cloud, inicia sesión e instala desde ahí Photoshop, Illustrator, InDesign, Premiere, Media Encoder y Dreamweaver."
+  [ -n "$PERMISOS" ] && echo "  - Piden permiso la primera vez ($PERMISOS): Configuración del Sistema > Privacidad y seguridad > Accesibilidad."
+  [ -n "$LICENCIAS" ] && echo "  - Registra tu licencia o quedan a prueba: $LICENCIAS."
+  [ -n "$INTEL" ] && echo "  - Solo tienen versión Intel y usan Rosetta 2: $INTEL. Si falta, macOS ofrece instalarlo al abrirlas."
+  tiene "MacTeX" && existe LyX && echo "  - LyX: ábrelo con MacTeX ya instalado; si lo abriste antes, Herramientas > Reconfigurar y reinicia LyX."
+  tiene "MacTeX" && echo "  - Abre una Terminal nueva para que encuentre los comandos de TeX."
+  grep -q '^ERROR' "$RES" && echo "  - Lo que dice ERROR: vuelve a correr el script; si sigue, revisa la bitácora."
+  echo "  - Para instalar más apps, vuelve a correr el script."
+  echo
+  echo "Bitácora completa: $LOG"
+} > "$RESUMEN"
+echo; echo "================================================================"
+cat "$RESUMEN"
+echo "(Este resumen quedó en tu Escritorio: Resultado-instalar-apps.txt)"
+rm -f "$RES" "$SALIDA"
+sleep 1
