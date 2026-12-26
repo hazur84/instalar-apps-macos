@@ -99,3 +99,38 @@ onefacture cfdi | https://onefacture.com/
 Canon Utilities | https://ij.start.canon/
 '
 
+# 6) Herramientas de Terminal:   comando | nombre | método | paquete | opcional
+#    Métodos: brew (fórmula), cask, pixi (conda-forge), npm, uv, y bin
+#    (binario oficial: «url sha256»). Las de npm piden Node.js y osxphotos
+#    pide uv: si faltan, el script los agrega solo.
+HERRAMIENTAS='
+cloudflared | cloudflared      | brew | cloudflared
+exiftool    | ExifTool         | brew | exiftool
+ffmpeg      | FFmpeg           | brew | ffmpeg
+gh          | GitHub CLI       | brew | gh
+magick      | ImageMagick      | brew | imagemagick
+llmfit      | llmfit           | brew | llmfit
+mysql       | MySQL            | brew | mysql
+node        | Node.js          | brew | node
+pandoc      | Pandoc           | brew | pandoc
+php         | PHP 8.4          | brew | php@8.4
+pipx        | pipx             | brew | pipx
+pdftotext   | Poppler          | brew | poppler
+python3.11  | Python 3.11      | brew | python@3.11
+python3.12  | Python 3.12      | brew | python@3.12
+qpdf        | qpdf             | brew | qpdf
+7zz         | 7-Zip            | brew | sevenzip
+tesseract   | Tesseract OCR    | brew | tesseract-lang
+uv          | uv               | brew | uv
+wget        | wget             | brew | wget
+whisper-cli | whisper.cpp      | brew | whisper.cpp
+yt-dlp      | yt-dlp           | brew | yt-dlp
+claude      | Claude Code      | cask | claude-code
+basecamp    | Basecamp CLI     | bin  | https://github.com/basecamp/basecamp-cli/releases/download/v0.35.0/basecamp_0.35.0_darwin_arm64.tar.gz 1f1fdd782e410a4597441924cfdd4537183014d36dae75d62fd2b1e11e42b1fb
+clasp       | clasp            | npm  | @google/clasp
+gemini      | Gemini CLI       | npm  | @google/gemini-cli
+qmd         | qmd              | npm  | @tobilu/qmd
+openclaw    | OpenClaw CLI     | npm  | openclaw
+osxphotos   | osxphotos        | uv   | osxphotos
+'
+

@@ -21,7 +21,8 @@ NOTAS='Límites de Ventura:
   - OmniGraffle 7.25.3, AppCleaner 3.6.8 y Rectangle 1.100: las últimas que corren.
   - No salen porque piden macOS 14 o 15: OneNote, Teams, OneDrive, ProtonVPN,
     Loopback y Muse.
-  - Las apps de Apple se bajan en su última versión compatible.'
+  - Las apps de Apple se bajan en su última versión compatible.
+  - PHP es 8.5 en lugar de 8.4.'
 
 # 1) Homebrew:   cask | nombre en Aplicaciones | opcional
 #    Homebrew escoge la última versión para Ventura (Office queda en 16.101).
@@ -104,6 +105,45 @@ onefacture cfdi | https://onefacture.com/
 Canon Utilities | https://ij.start.canon/
 '
 
+# 6) Herramientas de Terminal:   comando | nombre | método | paquete | opcional
+#    Métodos: brew (fórmula), cask, pixi (conda-forge), npm, uv, y bin
+#    (binario oficial: «url sha256»). Las de npm piden Node.js y osxphotos
+#    pide uv: si faltan, el script los agrega solo.
+#    Homebrew ya no tiene fórmulas compiladas para Ventura (tardarían horas);
+#    por eso aquí van por pixi, que baja binarios para Intel de conda-forge.
+PIXI_URL=https://github.com/prefix-dev/pixi/releases/download/v0.87.0/pixi-x86_64-apple-darwin.tar.gz
+PIXI_SHA=e1c337222f6f89d53a49ac68c06588c399e83480369689393cf5209f857b1672
+HERRAMIENTAS='
+exiftool    | ExifTool         | pixi | exiftool
+ffmpeg      | FFmpeg           | pixi | ffmpeg
+gh          | GitHub CLI       | pixi | gh
+magick      | ImageMagick      | pixi | imagemagick
+mysql       | MySQL            | pixi | -e mysql mysql-server mysql-client
+node        | Node.js          | pixi | nodejs
+pandoc      | Pandoc           | pixi | pandoc
+php         | PHP 8.5          | pixi | php=8.5
+pipx        | pipx             | pixi | pipx
+pdftotext   | Poppler          | pixi | poppler
+python3.11  | Python 3.11      | pixi | -e python311 --expose python3.11=python3.11 python=3.11
+python3.12  | Python 3.12      | pixi | -e python312 --expose python3.12=python3.12 python=3.12
+qpdf        | qpdf             | pixi | qpdf
+7zz         | 7-Zip            | pixi | 7zip
+tesseract   | Tesseract OCR    | pixi | tesseract
+uv          | uv               | pixi | uv
+wget        | wget             | pixi | wget
+whisper-cli | whisper.cpp      | pixi | whisper.cpp
+yt-dlp      | yt-dlp           | pixi | yt-dlp
+claude      | Claude Code      | cask | claude-code
+cloudflared | cloudflared      | bin  | https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-darwin-amd64.tgz f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97
+llmfit      | llmfit           | bin  | https://github.com/AlexsJones/llmfit/releases/download/v1.1.27/llmfit-v1.1.27-x86_64-apple-darwin.tar.gz 255ad7941916dee194f43a6f8fbc286d131a8073725c5dc700d784057d0abe17
+basecamp    | Basecamp CLI     | bin  | https://github.com/basecamp/basecamp-cli/releases/download/v0.35.0/basecamp_0.35.0_darwin_amd64.tar.gz ddaf06960aa1c60b8217967c22349614ef409490f2864901d6ce5481343ab0f2
+clasp       | clasp            | npm  | @google/clasp
+gemini      | Gemini CLI       | npm  | @google/gemini-cli
+qmd         | qmd              | npm  | @tobilu/qmd | opcional
+openclaw    | OpenClaw CLI     | npm  | openclaw | opcional
+osxphotos   | osxphotos        | uv   | osxphotos
+'
+
 # =============================================================================
 #  Parte común a los dos scripts (partes/comun.sh)
 # =============================================================================
@@ -139,6 +179,14 @@ nombre_arq() { if [ "$1" = arm64 ]; then echo "Apple Silicon"; else echo "Intel"
 MAJOR=$(sw_vers -productVersion | cut -d. -f1)
 export HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_ENV_HINTS=1
 
+# Homebrew vive en /opt/homebrew (Apple Silicon) o en /usr/local (Intel).
+# Con «arch» corre nativo aunque la Terminal esté abierta con Rosetta.
+if [ "$ARQ" = arm64 ]; then BREW_BIN="${BREW_BIN:-/opt/homebrew/bin/brew}"
+else BREW_BIN="${BREW_BIN:-/usr/local/bin/brew}"; fi
+brew() { arch "-$ARQ" "$BREW_BIN" "$@"; }
+# Carpetas de las herramientas de Terminal, aunque el PATH aún no las traiga.
+PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.pixi/bin:${BREW_BIN%/*}:$PATH"
+
 trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
 existe() { [ -e "$APPS/$1.app" ] || [ -e "$APPS/$1" ]; }
 anota() { printf '%s|%s|%s\n' "$1" "$2" "$3" >> "$RES"; }
@@ -147,9 +195,18 @@ version_de() { local v; v=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersi
 # ---------------------------- catálogo y menú --------------------------------
 # Todas las apps en arreglos paralelos: nombre, tipo, datos, marcada, ya está.
 A_NOM=(); A_TIPO=(); A_DATO=(); A_SEL=(); A_YA=()
+entorno_pixi() { # nombre del entorno que crea pixi con esos argumentos
+  case "$1" in "-e "*) set -- ${1#-e }; echo "$1";; *) echo "${1%%=*}";; esac
+}
+hay_herr() { # método|comando|paquete
+  local m="${1%%|*}" c="${1#*|}"; local p="${c#*|}"; c="${c%%|*}"
+  command -v "$c" >/dev/null 2>&1 && return 0
+  [ "$m" = pixi ] && [ -d "$HOME/.pixi/envs/$(entorno_pixi "$p")" ]
+}
 agrega() { # nombre tipo datos opcional
   local i=${#A_NOM[@]} ya=""
   if [ "$2" = mactex ]; then [ -x "$TEXBIN/pdflatex" ] && ya=1
+  elif [ "$2" = herr ]; then hay_herr "$3" && ya=1
   else existe "$1" && ya=1; fi
   A_NOM[$i]="$1"; A_TIPO[$i]="$2"; A_DATO[$i]="$3"; A_YA[$i]="$ya"
   if [ "$4" = opcional ]; then A_SEL[$i]=""; else A_SEL[$i]=1; fi
@@ -163,6 +220,10 @@ while IFS='|' read -r -u 3 n t u s; do
   agrega "$n" directa "$(trim "$t")|$(trim "$u")|$(trim "$s")" ""
 done 3<<< "$DIRECTAS"
 [ "$MACTEX" = 1 ] && agrega MacTeX mactex "" ""
+while IFS='|' read -r -u 3 c n m p o; do
+  c=$(trim "$c"); case "$c" in ''|\#*) continue;; esac
+  agrega "$(trim "$n")" herr "$(trim "$m")|$c|$(trim "$p")" "$(trim "$o")"
+done 3<<< "$HERRAMIENTAS"
 while IFS='|' read -r -u 3 n id o; do
   n=$(trim "$n"); case "$n" in ''|\#*) continue;; esac
   agrega "$n" tienda "$(trim "$id")" "$(trim "$o")"
@@ -176,6 +237,7 @@ TOTAL=${#A_NOM[@]}
 titulo() {
   case "$1" in
     brew) echo "Homebrew";; directa) echo "Descarga directa";;
+    herr) echo "Herramientas de Terminal";;
     mactex) echo "LaTeX (~7 GB de descarga)";; tienda) echo "App Store (con tu Apple ID)";;
     manual) echo "A mano (al final abro su página)";;
   esac
@@ -267,8 +329,27 @@ fi
 curl -sI --max-time 20 https://formulae.brew.sh >/dev/null 2>&1 || { echo "ALTO: no hay internet (no llego a formulae.brew.sh)."; exit 1; }
 [ "$MODO" = todo ] || menu
 
+# Las de npm necesitan Node.js y las de uv necesitan uv.
+necesita() { # método comando
+  local i pide=""
+  command -v "$2" >/dev/null 2>&1 && return
+  for ((i=0; i<TOTAL; i++)); do
+    [ "${A_TIPO[$i]}" = herr ] && [ -n "${A_SEL[$i]}" ] && [ -z "${A_YA[$i]}" ] || continue
+    case "${A_DATO[$i]}" in "$1|"*) pide=1;; esac
+  done
+  [ -n "$pide" ] || return
+  for ((i=0; i<TOTAL; i++)); do
+    case "${A_TIPO[$i]}:${A_DATO[$i]}" in herr:*"|$2|"*)
+      [ -n "${A_SEL[$i]}" ] || echo "  Agrego ${A_NOM[$i]}: lo necesita algo de lo que elegiste."
+      A_SEL[$i]=1; A_YA[$i]="";;
+    esac
+  done
+}
+necesita npm node
+necesita uv uv
+
 # De aquí en adelante las listas solo traen lo elegido.
-CASKS=""; DIRECTAS_OK=""; TIENDA=""; MANUALES=""; MACTEX=0; CUANTAS=0; NOMBRES=""; GB=0
+CASKS=""; DIRECTAS_OK=""; TIENDA=""; MANUALES=""; HERRAMIENTAS=""; MACTEX=0; CUANTAS=0; NOMBRES=""; GB=0
 for ((i=0; i<TOTAL; i++)); do
   [ -n "${A_SEL[$i]}" ] || continue
   case "${A_TIPO[$i]}" in
@@ -280,11 +361,15 @@ ${A_NOM[$i]}|${A_DATO[$i]}" ;;
 ${A_NOM[$i]}|${A_DATO[$i]}" ;;
     manual)  MANUALES="$MANUALES
 ${A_NOM[$i]}|${A_DATO[$i]}" ;;
+    herr)    HERRAMIENTAS="$HERRAMIENTAS
+${A_NOM[$i]}|${A_DATO[$i]}" ;;
     mactex)  MACTEX=1 ;;
   esac
   [ -n "${A_YA[$i]}" ] && continue
   CUANTAS=$((CUANTAS+1)); NOMBRES="$NOMBRES, ${A_NOM[$i]}"
-  # Cálculo grueso en medios GB: 1.5 GB por app, 6 de KiCad y 14 de MacTeX.
+  # Cálculo grueso en medios GB: 1.5 GB por app, 0.5 por herramienta,
+  # 6 de KiCad y 14 de MacTeX.
+  [ "${A_TIPO[$i]}" = herr ] && { GB=$((GB+1)); continue; }
   case "${A_NOM[$i]}" in MacTeX) GB=$((GB+28));; KiCad) GB=$((GB+12));; *) GB=$((GB+3));; esac
 done
 if [ "$CUANTAS" = 0 ]; then echo; echo "No hay nada que instalar."; exit 0; fi
@@ -371,11 +456,6 @@ while IFS='|' read -r -u 3 n t u s; do
 done 3<<< "$DIRECTAS_OK"
 
 # -------------------------------- Homebrew -----------------------------------
-# Homebrew vive en /opt/homebrew (Apple Silicon) o en /usr/local (Intel).
-# Con «arch» corre nativo aunque la Terminal esté abierta con Rosetta.
-if [ "$ARQ" = arm64 ]; then BREW_BIN="${BREW_BIN:-/opt/homebrew/bin/brew}"
-else BREW_BIN="${BREW_BIN:-/usr/local/bin/brew}"; fi
-brew() { arch "-$ARQ" "$BREW_BIN" "$@"; }
 asegurar_brew() {
   if [ ! -x "$BREW_BIN" ]; then
     echo; echo "== Instalando Homebrew y las Command Line Tools de Apple (10 a 20 min) =="
@@ -390,7 +470,9 @@ asegurar_brew() {
   return 0
 }
 HAY_BREW=""
-[ -n "$CASKS" ] && asegurar_brew && HAY_BREW=1
+NEC_BREW="$CASKS"
+case "$HERRAMIENTAS" in *"|brew|"*|*"|cask|"*) NEC_BREW=1;; esac
+[ -n "$NEC_BREW" ] && asegurar_brew && HAY_BREW=1
 
 while IFS='|' read -r -u 3 c n; do
   c=$(trim "$c"); n=$(trim "$n")
@@ -413,6 +495,53 @@ while IFS='|' read -r -u 3 c n; do
     *)  anota "ERROR" "$n" "$(grep -i 'error' "$SALIDA" | tail -1 | sed 's/^Error: //' | cut -c1-70)" ;;
   esac
 done 3<<< "$CASKS"
+
+# ------------------------- herramientas de Terminal --------------------------
+baja_tar() { # url sha256 comando carpeta: deja ahí el binario
+  local f="$DESC/$(basename "$1")" t b
+  descargar "$1" "$f" || { echo "No se pudo descargar $1"; return 1; }
+  if ! echo "$2  $f" | shasum -a 256 -c - >/dev/null 2>&1; then
+    echo "La huella SHA-256 de $f no coincide; lo borro."; rm -f "$f"; return 1
+  fi
+  t=$(mktemp -d -t instalar-apps-x) || return 1
+  tar -xzf "$f" -C "$t" && b=$(find "$t" -type f -name "$3" | head -1)
+  if [ -n "$b" ]; then mkdir -p "$4" && cp "$b" "$4/$3" && chmod 755 "$4/$3"; fi
+  rm -rf "$t" "$f"
+  [ -n "$b" ] && [ -x "$4/$3" ]
+}
+PIXI_MAL=""
+instalar_herr() { # método comando paquete
+  case "$1" in
+    brew) [ -n "$HAY_BREW" ] || { echo "No se pudo instalar Homebrew."; return 1; }
+          brew install "$3" || return 1
+          # Las versiones fijas (php@8.4) no quedan en el PATH si no se enlazan.
+          command -v "$2" >/dev/null 2>&1 || brew link --force "$3" ;;
+    cask) [ -n "$HAY_BREW" ] || { echo "No se pudo instalar Homebrew."; return 1; }
+          brew install --cask "$3" ;;
+    pixi) [ -z "$PIXI_MAL" ] || { echo "No se pudo instalar pixi."; return 1; }
+          [ -x "$HOME/.pixi/bin/pixi" ] || baja_tar "$PIXI_URL" "$PIXI_SHA" pixi "$HOME/.pixi/bin" || { PIXI_MAL=1; return 1; }
+          # Sin comillas: el paquete puede traer varios argumentos.
+          "$HOME/.pixi/bin/pixi" global install $3; return ;;
+    npm)  command -v npm >/dev/null 2>&1 || { echo "Falta Node.js."; return 1; }
+          grep -qs '^prefix' "$HOME/.npmrc" || npm config set prefix "$HOME/.npm-global"
+          npm install -g "$3" ;;
+    uv)   command -v uv >/dev/null 2>&1 || { echo "Falta uv."; return 1; }
+          uv tool install "$3" ;;
+    bin)  baja_tar "${3% *}" "${3##* }" "$2" "$HOME/.local/bin" ;;
+  esac || return 1
+  hash -r
+  command -v "$2" >/dev/null 2>&1
+}
+while IFS='|' read -r -u 3 n m c p; do
+  [ -z "$n" ] && continue
+  if hay_herr "$m|$c|$p"; then anota "YA ESTABA" "$n" "$c"; continue; fi
+  echo; echo "== $n ($m) =="
+  if instalar_herr "$m" "$c" "$p" </dev/null; then anota "LISTA" "$n" "comando: $c"
+  else anota "ERROR" "$n" "ver la bitácora"; fi
+done 3<<< "$HERRAMIENTAS"
+if [ -n "$HERRAMIENTAS" ] && ! grep -qs 'npm-global/bin.*pixi/bin' "$HOME/.zprofile"; then
+  echo 'export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.pixi/bin:$PATH"' >> "$HOME/.zprofile"
+fi
 
 # --------------------------------- MacTeX ------------------------------------
 instalar_mactex() {
@@ -504,6 +633,10 @@ INTEL=""; [ "$CHIP" = arm64 ] && INTEL=$(solo_intel)
   tiene "MacTeX" && existe LyX && echo "  - LyX: ábrelo con MacTeX ya instalado; si lo abriste antes, Herramientas > Reconfigurar y reinicia LyX."
   tiene "MacTeX" && echo "  - Abre una Terminal nueva para que encuentre los comandos de TeX."
   grep -q '^ERROR' "$RES" && echo "  - Lo que dice ERROR: vuelve a correr el script; si sigue, revisa la bitácora."
+  [ -n "$HERRAMIENTAS" ] && echo "  - Herramientas de Terminal: abre una Terminal nueva para que las encuentre."
+  tiene "GitHub CLI" && echo "  - GitHub: inicia sesión con: gh auth login"
+  tiene "MySQL" && [ "$ARQ" = arm64 ] && echo "  - MySQL no arranca solo: brew services start mysql"
+  tiene "MySQL" && [ "$ARQ" = x86_64 ] && echo "  - MySQL queda sin base de datos creada: primero mysqld --initialize-insecure y luego mysqld."
   echo "  - Para instalar más apps, vuelve a correr el script."
   echo
   echo "Bitácora completa: $LOG"

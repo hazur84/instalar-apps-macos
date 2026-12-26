@@ -42,13 +42,16 @@ bash tahoe_silicon.sh
 | OneNote, Teams, OneDrive, ProtonVPN, Loopback, Muse | No se incluyen: piden macOS 14 o 15 |
 | Keynote, Pages, Numbers, iMovie | La App Store ofrece «la última versión compatible» |
 
-Homebrew ya no da soporte oficial a Ventura en Intel. Las apps se siguen instalando, con avisos; por eso el script no usa fórmulas, que se compilarían.
+Homebrew ya no da soporte oficial a Ventura en Intel. Las apps se siguen instalando, con avisos, pero sus fórmulas se compilarían por horas. Por eso las herramientas de Terminal van en Ventura con [pixi](https://pixi.sh), que baja binarios para Intel de conda-forge, o con el binario oficial (cloudflared, llmfit y Basecamp CLI). En Tahoe van con Homebrew.
+
+Diferencias de las herramientas en Ventura: PHP es 8.5 en lugar de 8.4, y qmd y OpenClaw salen sin marcar.
 
 ## Qué instala
 
 - **Homebrew** (lo instala si falta): la mayoría de las apps, en la versión que corresponde a cada Mac.
 - **Descarga directa**, con versión fija y SHA-256: LyX; en Ventura, además AppCleaner, Rectangle y OCAuxiliaryTools.
 - **MacTeX** completo (~7 GB), de CTAN, verificado con SHA-512.
+- **Herramientas de Terminal:** cloudflared, ExifTool, FFmpeg, GitHub CLI, ImageMagick, llmfit, MySQL, Node.js, Pandoc, PHP, pipx, Poppler, Python 3.11 y 3.12, qpdf, 7-Zip, Tesseract, uv, wget, whisper.cpp, yt-dlp, Claude Code, Basecamp CLI, clasp, Gemini CLI, qmd, OpenClaw y osxphotos.
 - **App Store:** el script la abre en «Comprado» y das clic en la nube de cada app. Solo funciona con las que ya están en tu cuenta.
 - **A mano:** FileZilla, onefacture, el escáner de Canon y, en Tahoe, Muse no se pueden automatizar; el script abre su página al final.
 - **Desde Creative Cloud:** Photoshop, Illustrator, InDesign, Premiere, Media Encoder y Dreamweaver.

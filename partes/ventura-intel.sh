@@ -21,7 +21,8 @@ NOTAS='Límites de Ventura:
   - OmniGraffle 7.25.3, AppCleaner 3.6.8 y Rectangle 1.100: las últimas que corren.
   - No salen porque piden macOS 14 o 15: OneNote, Teams, OneDrive, ProtonVPN,
     Loopback y Muse.
-  - Las apps de Apple se bajan en su última versión compatible.'
+  - Las apps de Apple se bajan en su última versión compatible.
+  - PHP es 8.5 en lugar de 8.4.'
 
 # 1) Homebrew:   cask | nombre en Aplicaciones | opcional
 #    Homebrew escoge la última versión para Ventura (Office queda en 16.101).
@@ -102,5 +103,44 @@ MANUALES='
 FileZilla       | https://filezilla-project.org/download.php?type=client
 onefacture cfdi | https://onefacture.com/
 Canon Utilities | https://ij.start.canon/
+'
+
+# 6) Herramientas de Terminal:   comando | nombre | método | paquete | opcional
+#    Métodos: brew (fórmula), cask, pixi (conda-forge), npm, uv, y bin
+#    (binario oficial: «url sha256»). Las de npm piden Node.js y osxphotos
+#    pide uv: si faltan, el script los agrega solo.
+#    Homebrew ya no tiene fórmulas compiladas para Ventura (tardarían horas);
+#    por eso aquí van por pixi, que baja binarios para Intel de conda-forge.
+PIXI_URL=https://github.com/prefix-dev/pixi/releases/download/v0.87.0/pixi-x86_64-apple-darwin.tar.gz
+PIXI_SHA=e1c337222f6f89d53a49ac68c06588c399e83480369689393cf5209f857b1672
+HERRAMIENTAS='
+exiftool    | ExifTool         | pixi | exiftool
+ffmpeg      | FFmpeg           | pixi | ffmpeg
+gh          | GitHub CLI       | pixi | gh
+magick      | ImageMagick      | pixi | imagemagick
+mysql       | MySQL            | pixi | -e mysql mysql-server mysql-client
+node        | Node.js          | pixi | nodejs
+pandoc      | Pandoc           | pixi | pandoc
+php         | PHP 8.5          | pixi | php=8.5
+pipx        | pipx             | pixi | pipx
+pdftotext   | Poppler          | pixi | poppler
+python3.11  | Python 3.11      | pixi | -e python311 --expose python3.11=python3.11 python=3.11
+python3.12  | Python 3.12      | pixi | -e python312 --expose python3.12=python3.12 python=3.12
+qpdf        | qpdf             | pixi | qpdf
+7zz         | 7-Zip            | pixi | 7zip
+tesseract   | Tesseract OCR    | pixi | tesseract
+uv          | uv               | pixi | uv
+wget        | wget             | pixi | wget
+whisper-cli | whisper.cpp      | pixi | whisper.cpp
+yt-dlp      | yt-dlp           | pixi | yt-dlp
+claude      | Claude Code      | cask | claude-code
+cloudflared | cloudflared      | bin  | https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-darwin-amd64.tgz f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97
+llmfit      | llmfit           | bin  | https://github.com/AlexsJones/llmfit/releases/download/v1.1.27/llmfit-v1.1.27-x86_64-apple-darwin.tar.gz 255ad7941916dee194f43a6f8fbc286d131a8073725c5dc700d784057d0abe17
+basecamp    | Basecamp CLI     | bin  | https://github.com/basecamp/basecamp-cli/releases/download/v0.35.0/basecamp_0.35.0_darwin_amd64.tar.gz ddaf06960aa1c60b8217967c22349614ef409490f2864901d6ce5481343ab0f2
+clasp       | clasp            | npm  | @google/clasp
+gemini      | Gemini CLI       | npm  | @google/gemini-cli
+qmd         | qmd              | npm  | @tobilu/qmd | opcional
+openclaw    | OpenClaw CLI     | npm  | openclaw | opcional
+osxphotos   | osxphotos        | uv   | osxphotos
 '
 
