@@ -4,7 +4,7 @@
 #  (M1 o posterior) con macOS Tahoe (26).
 #
 #  Córrelo en Terminal con TU usuario (NO con sudo) y conectado a internet:
-#     bash tahoe_silicon.sh          menú para elegir qué instalar
+#     bash tahoe_silicon.sh          pregunta app por app qué instalar
 #     bash tahoe_silicon.sh lista    solo dice qué ya está y qué falta
 #     bash tahoe_silicon.sh todo     sin menú: todo menos las opcionales
 #
@@ -18,7 +18,7 @@ MACOS_NOMBRE="Tahoe"
 NOTAS=""
 
 # 1) Homebrew:   cask | nombre en Aplicaciones | opcional
-#    Las opcionales salen sin marcar; con # al principio, no salen.
+#    Las opcionales no entran en el modo «todo»; con # al principio, no salen.
 CASKS='
 adobe-acrobat-pro     | Adobe Acrobat DC
 adobe-creative-cloud  | Adobe Creative Cloud
@@ -234,7 +234,7 @@ titulo() {
 }
 pinta_menu() { # dos columnas por sección
   local i=0 j k fin filas t m
-  echo; echo "== ¿Qué quieres instalar? =="
+  echo; echo "== Revisa tu selección =="
   while [ "$i" -lt "$TOTAL" ]; do
     t="${A_TIPO[$i]}"; fin=$i
     while [ "$fin" -lt "$TOTAL" ] && [ "${A_TIPO[$fin]}" = "$t" ]; do fin=$((fin+1)); done
@@ -250,10 +250,9 @@ pinta_menu() { # dos columnas por sección
     done
     i=$fin
   done
-  [ -n "$NOTAS" ] && { echo; echo "$NOTAS"; }
   echo
   echo "  [x] se instala    [ ] no    [=] ya está"
-  echo "  Números para marcar o desmarcar (ejemplo: 1 4 7-10)"
+  echo "  Números para cambiar algo (ejemplo: 1 4 7-10)"
   echo "  t = todas    n = ninguna    Enter = continuar    q = salir"
 }
 cambia() { # número de renglón
@@ -262,9 +261,50 @@ cambia() { # número de renglón
   [ -n "${A_YA[$i]}" ] && { echo "  ${A_NOM[$i]} ya está instalada."; return; }
   if [ -n "${A_SEL[$i]}" ]; then A_SEL[$i]=""; else A_SEL[$i]=1; fi
 }
+pregunta_apps() { # recorre las secciones y pregunta app por app
+  local i j t r faltan modo=""
+  t=""
+  echo; echo "== Elige qué instalar =="
+  echo "  Todavía no se instala nada: al final revisas tu selección y confirmas."
+  [ -n "$NOTAS" ] && { echo; echo "$NOTAS"; }
+  for ((i=0; i<TOTAL; i++)); do
+    A_SEL[$i]=""
+    if [ "${A_TIPO[$i]}" != "$t" ]; then
+      t="${A_TIPO[$i]}"; faltan=0
+      for ((j=i; j<TOTAL; j++)); do
+        [ "${A_TIPO[$j]}" = "$t" ] || break
+        [ -n "${A_YA[$j]}" ] || faltan=$((faltan+1))
+      done
+      echo; echo "--- $(titulo "$t") ---"
+      if [ "$faltan" = 0 ]; then echo "  Ya tienes todo lo de esta sección."; modo=ninguna; continue; fi
+      while :; do
+        read -r -p "  Hay $faltan por elegir. Enter = una por una, t = todas, n = ninguna: " r || exit 1
+        case "$(trim "$r")" in
+          '') modo=una; echo "  s = sí, Enter = no, x = saltar el resto de la sección, q = salir"; break ;;
+          t|T) modo=todas; break ;;
+          n|N) modo=ninguna; break ;;
+          q|Q) echo "No instalé nada."; exit 0 ;;
+          *) echo "  Escribe t, n o solo Enter." ;;
+        esac
+      done
+    fi
+    [ -n "${A_YA[$i]}" ] && continue
+    case "$modo" in todas) A_SEL[$i]=1; continue;; ninguna) continue;; esac
+    while :; do
+      read -r -p "    ¿${A_NOM[$i]}? [s/N] " r || exit 1
+      case "$(trim "$r")" in
+        s|S|si|Si|SI|sí|Sí) A_SEL[$i]=1; break ;;
+        ''|n|N|no|No|NO) break ;;
+        x|X) modo=ninguna; break ;;
+        q|Q) echo "No instalé nada."; exit 0 ;;
+        *) echo "    Escribe s o n." ;;
+      esac
+    done
+  done
+}
 menu() {
   local r x i a b
-  for ((i=0; i<TOTAL; i++)); do [ -n "${A_YA[$i]}" ] && A_SEL[$i]=""; done
+  pregunta_apps
   while :; do
     pinta_menu
     read -r -p "  > " r || exit 1

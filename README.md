@@ -1,6 +1,6 @@
 # instalar-apps-macos
 
-Dos scripts para dejar lista una Mac recién instalada. Cada uno muestra un menú, eliges qué instalar y lo instala de una sola corrida.
+Dos scripts para dejar lista una Mac recién instalada. Cada uno pregunta app por app qué quieres y lo instala de una sola corrida.
 
 | Script | Para |
 |---|---|
@@ -25,7 +25,10 @@ curl -fsSLO https://raw.githubusercontent.com/hazur84/instalar-apps-macos/main/t
 bash tahoe_silicon.sh
 ```
 
-- En el menú, escribe números o rangos para marcar o desmarcar (`1 4 7-10`), `t` para todas, `n` para ninguna, Enter para continuar o `q` para salir. Antes de empezar pide confirmación.
+- Antes de instalar, elige qué quieres. Nada viene marcado:
+  1. En cada sección, pulsa Enter para ir una por una, `t` para todas o `n` para ninguna.
+  2. En cada app, escribe `s` para sí o solo Enter para no. Con `x` saltas el resto de la sección y con `q` sales.
+  3. Al final revisas la lista completa, cambias lo que quieras con sus números (`1 4 7-10`) y confirmas.
 - `bash <script> lista` solo dice qué ya está y qué falta. `bash <script> todo` instala sin menú todo menos las opcionales.
 - Se puede volver a correr: salta lo instalado.
 - Al final deja `Resultado-instalar-apps.txt` en el Escritorio y la bitácora en `~/Library/Logs/`.
@@ -44,7 +47,7 @@ bash tahoe_silicon.sh
 
 Homebrew ya no da soporte oficial a Ventura en Intel. Las apps se siguen instalando, con avisos, pero sus fórmulas se compilarían por horas. Por eso las herramientas de Terminal van en Ventura con [pixi](https://pixi.sh), que baja binarios para Intel de conda-forge, o con el binario oficial (cloudflared, llmfit y Basecamp CLI). En Tahoe van con Homebrew.
 
-Diferencias de las herramientas en Ventura: PHP es 8.5 en lugar de 8.4, y qmd y OpenClaw salen sin marcar.
+Diferencias de las herramientas en Ventura: PHP es 8.5 en lugar de 8.4, y qmd y OpenClaw no entran en el modo `todo`.
 
 ## Qué instala
 
@@ -62,4 +65,4 @@ El script instala la versión más reciente. Con licencia de pago único, las ve
 
 ## Cambiar las listas
 
-Las listas están en `partes/ventura-intel.sh` y `partes/tahoe-silicon.sh`; lo demás, en `partes/comun.sh`. Después de cambiar algo, corre `bash armar.sh` para volver a generar los dos scripts. `| opcional` al final del renglón deja la app sin marcar; `#` al principio la quita del menú.
+Las listas están en `partes/ventura-intel.sh` y `partes/tahoe-silicon.sh`; lo demás, en `partes/comun.sh`. Después de cambiar algo, corre `bash armar.sh` para volver a generar los dos scripts. `| opcional` al final del renglón la deja fuera del modo `todo`; `#` al principio la quita del menú.

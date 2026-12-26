@@ -4,7 +4,7 @@
 #  macOS Ventura (13). Corre con el bash 3.2 de macOS.
 #
 #  Córrelo en Terminal con TU usuario (NO con sudo) y conectado a internet:
-#     bash ventura_intel.sh          menú para elegir qué instalar
+#     bash ventura_intel.sh          pregunta app por app qué instalar
 #     bash ventura_intel.sh lista    solo dice qué ya está y qué falta
 #     bash ventura_intel.sh todo     sin menú: todo menos las opcionales
 #
@@ -15,7 +15,7 @@ ARQ=x86_64
 MACOS=13
 MACOS_NOMBRE="Ventura"
 
-# Límites de Ventura: salen en el menú y con «lista».
+# Límites de Ventura: salen al elegir y con «lista».
 NOTAS='Límites de Ventura:
   - Word, Excel, PowerPoint y Outlook se quedan en la 16.101, no en la última.
   - OmniGraffle 7.25.3, AppCleaner 3.6.8 y Rectangle 1.100: las últimas que corren.
@@ -26,7 +26,7 @@ NOTAS='Límites de Ventura:
 
 # 1) Homebrew:   cask | nombre en Aplicaciones | opcional
 #    Homebrew escoge la última versión para Ventura (Office queda en 16.101).
-#    Las opcionales salen sin marcar; con # al principio, no salen.
+#    Las opcionales no entran en el modo «todo»; con # al principio, no salen.
 #    No van aquí, porque piden macOS 14 o 15: Loopback, OneNote, Teams,
 #    OneDrive, ProtonVPN y Muse.
 CASKS='

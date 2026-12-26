@@ -4,7 +4,7 @@
 #  (M1 o posterior) con macOS Tahoe (26).
 #
 #  Córrelo en Terminal con TU usuario (NO con sudo) y conectado a internet:
-#     bash tahoe_silicon.sh          menú para elegir qué instalar
+#     bash tahoe_silicon.sh          pregunta app por app qué instalar
 #     bash tahoe_silicon.sh lista    solo dice qué ya está y qué falta
 #     bash tahoe_silicon.sh todo     sin menú: todo menos las opcionales
 #
@@ -18,7 +18,7 @@ MACOS_NOMBRE="Tahoe"
 NOTAS=""
 
 # 1) Homebrew:   cask | nombre en Aplicaciones | opcional
-#    Las opcionales salen sin marcar; con # al principio, no salen.
+#    Las opcionales no entran en el modo «todo»; con # al principio, no salen.
 CASKS='
 adobe-acrobat-pro     | Adobe Acrobat DC
 adobe-creative-cloud  | Adobe Creative Cloud
