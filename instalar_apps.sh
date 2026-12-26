@@ -1,11 +1,14 @@
 #!/bin/bash
 # =============================================================================
-#  instalar_apps.sh — instala tus apps en un macOS Ventura limpio
-#  (pensado para la Dell OptiPlex 7050 con Intel; corre con el bash 3.2 de macOS)
+#  instalar_apps.sh — instala las apps que elijas en un macOS Ventura limpio
+#  (Intel o Apple Silicon; corre con el bash 3.2 de macOS)
 #
 #  Córrelo en Terminal con TU usuario (NO con sudo) y conectado a internet:
-#     bash instalar_apps.sh          instala todo lo que falte
+#     bash instalar_apps.sh          pregunta la arquitectura y qué instalar
 #     bash instalar_apps.sh lista    solo dice qué ya está y qué falta
+#     bash instalar_apps.sh todo     sin menú: todo menos las opcionales
+#  Agrega intel o silicon para que no pregunte la arquitectura:
+#     bash instalar_apps.sh todo silicon
 #
 #  Pide tu contraseña una vez. Se puede volver a correr: salta lo instalado.
 #  Al final deja Resultado-instalar-apps.txt en tu Escritorio.
@@ -27,14 +30,15 @@ if [ ! -t 0 ]; then
 fi
 
 # -----------------------------------------------------------------------------
-# 1) Por Homebrew:   cask | nombre en Aplicaciones
+# 1) Por Homebrew:   cask | nombre en Aplicaciones | opcional
 #    Homebrew escoge solo la última versión que corre en Ventura
-#    (Office 16.101, OmniGraffle 7.25.3...). Para no instalar una, ponle #
-#    al principio; para instalar una opcional, quítale el #.
+#    (Office 16.101, OmniGraffle 7.25.3...) y para tu arquitectura.
+#    Las que dicen «opcional» salen sin marcar en el menú. Con # al principio
+#    del renglón, la app ni siquiera sale.
 # -----------------------------------------------------------------------------
 CASKS='
 adobe-creative-cloud  | Adobe Creative Cloud
-balenaetcher          | balenaEtcher
+etcher                | Etcher
 brave-browser         | Brave Browser
 drawio                | draw.io
 free-download-manager | Free Download Manager
@@ -50,12 +54,11 @@ spotify               | Spotify
 sublime-text          | Sublime Text
 visual-studio-code    | Visual Studio Code
 whatsapp              | WhatsApp
-# Opcionales (estaban en tu otro Ventura):
-# google-chrome       | Google Chrome
-# google-drive        | Google Drive
-# adobe-acrobat-pro   | Adobe Acrobat DC
-# microsoft-outlook   | Microsoft Outlook
-# paragon-extfs       | extFS for Mac
+google-chrome         | Google Chrome    | opcional
+google-drive          | Google Drive     | opcional
+adobe-acrobat-pro     | Adobe Acrobat DC | opcional
+microsoft-outlook     | Microsoft Outlook | opcional
+paragon-extfs         | extFS for Mac    | opcional
 '
 
 # -----------------------------------------------------------------------------
@@ -97,11 +100,23 @@ APPS="${APPS_DIR:-/Applications}"
 TEXBIN="${TEXBIN:-/Library/TeX/texbin}"
 MACTEX_URL="${MACTEX_URL:-https://mirror.ctan.org/systems/mac/mactex/MacTeX.pkg}"
 DESC="${DESC_DIR:-$HOME/Downloads/instalar-apps-descargas}"
-MIN_GB="${MIN_GB:-40}"
 FECHA=$(date +%Y%m%d-%H%M%S)
 LOG="$HOME/Library/Logs/instalar-apps-$FECHA.log"
 RESUMEN="$HOME/Desktop/Resultado-instalar-apps.txt"
-MODO="${1:-instalar}"
+MODO=instalar
+ARQ=""
+for a in "$@"; do
+  case "$a" in
+    lista|todo) MODO="$a" ;;
+    intel)      ARQ=x86_64 ;;
+    silicon)    ARQ=arm64 ;;
+    *) echo "Uso: bash $0 [lista|todo] [intel|silicon]"; exit 1 ;;
+  esac
+done
+# El chip real: dentro de Rosetta, uname -m diría x86_64 en una Apple Silicon.
+CHIP=x86_64
+[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && CHIP=arm64
+nombre_arq() { if [ "$1" = arm64 ]; then echo "Apple Silicon"; else echo "Intel"; fi; }
 MAJOR=$(sw_vers -productVersion | cut -d. -f1)
 export HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_ENV_HINTS=1
 
@@ -126,26 +141,166 @@ $n|$(trim "$t")|$(trim "$u")|$(trim "$s")"
 done 3<<< "$DIRECTAS"
 CASKS="$CASKS$EXTRA"
 
+# ---------------------------- catálogo y menú --------------------------------
+# Todas las apps en arreglos paralelos: nombre, tipo, datos, marcada, ya está.
+A_NOM=(); A_TIPO=(); A_DATO=(); A_SEL=(); A_YA=()
+agrega() { # nombre tipo datos opcional
+  local i=${#A_NOM[@]} ya=""
+  if [ "$2" = mactex ]; then [ -x "$TEXBIN/pdflatex" ] && ya=1
+  else existe "$1" && ya=1; fi
+  A_NOM[$i]="$1"; A_TIPO[$i]="$2"; A_DATO[$i]="$3"; A_YA[$i]="$ya"
+  if [ "$4" = opcional ]; then A_SEL[$i]=""; else A_SEL[$i]=1; fi
+}
+while IFS='|' read -r -u 3 c n o; do
+  c=$(trim "$c"); case "$c" in ''|\#*) continue;; esac
+  agrega "$(trim "$n")" brew "$c" "$(trim "$o")"
+done 3<<< "$CASKS"
+while IFS='|' read -r -u 3 n resto; do
+  [ -z "$n" ] || agrega "$n" directa "$resto" ""
+done 3<<< "$DIRECTAS_OK"
+[ "$MACTEX" = 1 ] && agrega MacTeX mactex "" ""
+while IFS='|' read -r -u 3 n id; do
+  n=$(trim "$n"); case "$n" in ''|\#*) continue;; esac
+  agrega "$n" tienda "$(trim "$id")" ""
+done 3<<< "$TIENDA"
+TOTAL=${#A_NOM[@]}
+
+titulo() {
+  case "$1" in
+    brew) echo "Homebrew";; directa) echo "Descarga directa";;
+    mactex) echo "LaTeX (~7 GB de descarga)";; tienda) echo "App Store (con tu Apple ID)";;
+  esac
+}
+pinta_menu() {
+  local i ant="" m
+  echo; echo "== ¿Qué quieres instalar? =="
+  for ((i=0; i<TOTAL; i++)); do
+    [ "${A_TIPO[$i]}" = "$ant" ] || { ant="${A_TIPO[$i]}"; echo; echo "  $(titulo "$ant")"; }
+    if [ -n "${A_YA[$i]}" ]; then m="ya está"; elif [ -n "${A_SEL[$i]}" ]; then m="[x]"; else m="[ ]"; fi
+    if [ -n "${A_YA[$i]}" ]; then printf '   %2d       %s (%s)\n' $((i+1)) "${A_NOM[$i]}" "$m"
+    else printf '   %2d  %s  %s\n' $((i+1)) "$m" "${A_NOM[$i]}"; fi
+  done
+  echo
+  echo "  Números para marcar o desmarcar (ejemplo: 1 4 7-10)"
+  echo "  t = todas    n = ninguna    Enter = continuar    q = salir"
+}
+cambia() { # número de renglón
+  local i=$(($1-1))
+  if [ "$i" -lt 0 ] || [ "$i" -ge "$TOTAL" ]; then echo "  No hay número $1."; return; fi
+  [ -n "${A_YA[$i]}" ] && { echo "  ${A_NOM[$i]} ya está instalada."; return; }
+  if [ -n "${A_SEL[$i]}" ]; then A_SEL[$i]=""; else A_SEL[$i]=1; fi
+}
+menu() {
+  local r x i a b
+  for ((i=0; i<TOTAL; i++)); do [ -n "${A_YA[$i]}" ] && A_SEL[$i]=""; done
+  while :; do
+    pinta_menu
+    read -r -p "  > " r || exit 1
+    r=$(trim "$r")
+    case "$r" in
+      '') return ;;
+      q|Q) echo "No instalé nada."; exit 0 ;;
+      t|T) for ((i=0; i<TOTAL; i++)); do [ -n "${A_YA[$i]}" ] || A_SEL[$i]=1; done; continue ;;
+      n|N) for ((i=0; i<TOTAL; i++)); do A_SEL[$i]=""; done; continue ;;
+    esac
+    set -f
+    for x in ${r//,/ }; do
+      if [[ "$x" =~ ^[0-9]{1,3}$ ]]; then cambia $((10#$x))
+      elif [[ "$x" =~ ^([0-9]{1,3})-([0-9]{1,3})$ ]]; then
+        a=$((10#${BASH_REMATCH[1]})); b=$((10#${BASH_REMATCH[2]}))
+        if [ "$a" -lt 1 ] || [ "$b" -gt "$TOTAL" ] || [ "$a" -gt "$b" ]; then echo "  Rango no válido: $x"
+        else for ((i=a; i<=b; i++)); do cambia "$i"; done; fi
+      else echo "  No entendí «$x»."; fi
+    done
+    set +f
+  done
+}
+elige_arq() {
+  local r def=1
+  [ "$CHIP" = arm64 ] && def=2
+  echo; echo "== ¿Para qué arquitectura? =="
+  echo "  1) Intel"
+  echo "  2) Apple Silicon (M1 o posterior)"
+  echo "  Esta Mac es $(nombre_arq "$CHIP")."
+  while [ -z "$ARQ" ]; do
+    read -r -p "  Elige 1 o 2 [Enter = $def]: " r || exit 1
+    case "$(trim "${r:-$def}")" in
+      1|intel|Intel) ARQ=x86_64 ;;
+      2|silicon|Silicon) ARQ=arm64 ;;
+      *) echo "  Escribe 1 o 2." ;;
+    esac
+    if [ "$ARQ" = arm64 ] && [ "$CHIP" = x86_64 ]; then
+      echo "  Esta Mac es Intel y no puede correr apps de Apple Silicon."; ARQ=""
+    fi
+  done
+}
+
 # ------------------------------- modo lista ----------------------------------
 if [ "$MODO" = lista ]; then
-  echo "macOS $(sw_vers -productVersion) ($(uname -m)) — qué hay en $APPS"
-  ver() { if existe "$1"; then printf '  ya está  %-24s %s\n' "$1" "$2"; else printf '  FALTA    %-24s %s\n' "$1" "$2"; fi; }
-  while IFS='|' read -r -u 3 c n; do c=$(trim "$c"); n=$(trim "$n"); case "$c" in ''|\#*) continue;; esac; ver "$n" "(Homebrew: $c)"; done 3<<< "$CASKS"
-  while IFS='|' read -r -u 3 n t u s; do [ -z "$n" ] && continue; ver "$n" "(descarga directa)"; done 3<<< "$DIRECTAS_OK"
-  [ "$MACTEX" = 1 ] && { if [ -x "$TEXBIN/pdflatex" ]; then echo "  ya está  MacTeX"; else echo "  FALTA    MacTeX                   (CTAN, ~7 GB)"; fi; }
-  while IFS='|' read -r -u 3 n id; do n=$(trim "$n"); case "$n" in ''|\#*) continue;; esac; ver "$n" "(App Store)"; done 3<<< "$TIENDA"
+  echo "macOS $(sw_vers -productVersion) ($(nombre_arq "$CHIP")) — qué hay en $APPS"
+  ant=""
+  for ((i=0; i<TOTAL; i++)); do
+    [ "${A_TIPO[$i]}" = "$ant" ] || { ant="${A_TIPO[$i]}"; echo; echo "$(titulo "$ant")"; }
+    if [ -n "${A_YA[$i]}" ]; then e="ya está"; elif [ -n "${A_SEL[$i]}" ]; then e="FALTA"; else e="opcional"; fi
+    printf '  %s\t%s\n' "$e" "${A_NOM[$i]}"
+  done
   exit 0
 fi
-[ "$MODO" = instalar ] || { echo "Uso: bash $0 [lista]"; exit 1; }
 
 # ------------------------------- revisiones ----------------------------------
 if [ "$(id -u)" = 0 ]; then
   echo "ALTO: córrelo SIN sudo (Homebrew no acepta root). El script te pide la contraseña."
   exit 1
 fi
-echo "macOS $(sw_vers -productVersion) en $(uname -m)"
+echo "macOS $(sw_vers -productVersion) en $(nombre_arq "$CHIP")"
 [ "$MAJOR" = 13 ] || echo "Aviso: este script está pensado para Ventura (13); sigo de todos modos."
 curl -sI --max-time 20 https://formulae.brew.sh >/dev/null 2>&1 || { echo "ALTO: no hay internet (no llego a formulae.brew.sh)."; exit 1; }
+if [ "$ARQ" = arm64 ] && [ "$CHIP" = x86_64 ]; then
+  echo "ALTO: esta Mac es Intel y no puede correr apps de Apple Silicon."; exit 1
+fi
+if [ -z "$ARQ" ]; then
+  if [ "$MODO" = todo ]; then ARQ="$CHIP"; else elige_arq; fi
+fi
+echo "Arquitectura: $(nombre_arq "$ARQ")"
+
+# Versiones Intel en una Apple Silicon: corren con Rosetta 2.
+if [ "$ARQ" != "$CHIP" ]; then
+  echo "Aviso: en esta Mac las versiones Intel corren con Rosetta 2 y van más lentas."
+  echo "Las apps universales se instalan igual y abren en modo nativo."
+  if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+    echo "Falta Rosetta 2. Apple te pide aceptar su licencia (escribe A):"
+    softwareupdate --install-rosetta
+    arch -x86_64 /usr/bin/true 2>/dev/null || { echo "ALTO: sin Rosetta 2 no puedo instalar versiones Intel."; exit 1; }
+  fi
+fi
+
+[ "$MODO" = todo ] || menu
+
+# De aquí en adelante las listas solo traen lo elegido.
+CASKS=""; DIRECTAS_OK=""; TIENDA=""; MACTEX=0; CUANTAS=0; NOMBRES=""; GB=0
+for ((i=0; i<TOTAL; i++)); do
+  [ -n "${A_SEL[$i]}" ] || continue
+  case "${A_TIPO[$i]}" in
+    brew)    CASKS="$CASKS
+${A_DATO[$i]}|${A_NOM[$i]}" ;;
+    directa) DIRECTAS_OK="$DIRECTAS_OK
+${A_NOM[$i]}|${A_DATO[$i]}" ;;
+    tienda)  TIENDA="$TIENDA
+${A_NOM[$i]}|${A_DATO[$i]}" ;;
+    mactex)  MACTEX=1 ;;
+  esac
+  [ -n "${A_YA[$i]}" ] && continue
+  CUANTAS=$((CUANTAS+1)); NOMBRES="$NOMBRES, ${A_NOM[$i]}"
+  # Cálculo grueso: 1 GB por app y 14 de MacTeX (descarga más instalación).
+  if [ "${A_TIPO[$i]}" = mactex ]; then GB=$((GB+14)); else GB=$((GB+1)); fi
+done
+if [ "$CUANTAS" = 0 ]; then echo; echo "No hay nada que instalar."; exit 0; fi
+if [ "$MODO" != todo ]; then
+  echo; echo "Voy a instalar $CUANTAS (versión $(nombre_arq "$ARQ")): ${NOMBRES#, }"
+  read -r -p "¿Sigo? [S/n] " r || exit 1
+  case "$r" in n|N|no|NO|No) echo "No instalé nada."; exit 0;; esac
+fi
+MIN_GB="${MIN_GB:-$((GB+5))}"
 LIBRE=$(df -g "$HOME" | awk 'NR==2{print $4}')
 if [ "${LIBRE:-0}" -lt "$MIN_GB" ]; then
   printf 'Solo hay %s GB libres y se ocupan unos %s. ¿Sigo? [s/N] ' "$LIBRE" "$MIN_GB"
@@ -223,26 +378,26 @@ while IFS='|' read -r -u 3 n t u s; do
 done 3<<< "$DIRECTAS_OK"
 
 # -------------------------------- Homebrew -----------------------------------
+# Cada arquitectura tiene su propio Homebrew: /usr/local es el de Intel y
+# /opt/homebrew el de Apple Silicon. Homebrew baja las apps de la suya.
+if [ "$ARQ" = arm64 ]; then BREW_BIN="${BREW_BIN:-/opt/homebrew/bin/brew}"
+else BREW_BIN="${BREW_BIN:-/usr/local/bin/brew}"; fi
+brew() { arch "-$ARQ" "$BREW_BIN" "$@"; }
 asegurar_brew() {
-  local b
-  if ! command -v brew >/dev/null 2>&1; then
-    for b in /usr/local/bin/brew /opt/homebrew/bin/brew; do [ -x "$b" ] && eval "$("$b" shellenv)" && break; done
-  fi
-  if ! command -v brew >/dev/null 2>&1; then
+  if [ ! -x "$BREW_BIN" ]; then
     echo; echo "== Instalando Homebrew y las Command Line Tools de Apple (10 a 20 min) =="
-    NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/null
-    for b in /usr/local/bin/brew /opt/homebrew/bin/brew; do [ -x "$b" ] && eval "$("$b" shellenv)" && break; done
+    NONINTERACTIVE=1 arch "-$ARQ" /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/null
   fi
-  command -v brew >/dev/null 2>&1 || return 1
+  [ -x "$BREW_BIN" ] || return 1
+  eval "$(brew shellenv)"
   brew analytics off >/dev/null 2>&1
-  b="$(brew --prefix)/bin/brew"
-  if [ "$(brew --prefix)" != /usr/local ] && ! grep -qs 'brew shellenv' "$HOME/.zprofile"; then
-    echo "eval \"\$($b shellenv)\"" >> "$HOME/.zprofile"
+  if [ "$ARQ" = arm64 ] && ! grep -qs 'brew shellenv' "$HOME/.zprofile"; then
+    echo "eval \"\$($BREW_BIN shellenv)\"" >> "$HOME/.zprofile"
   fi
   return 0
 }
 HAY_BREW=""
-asegurar_brew && HAY_BREW=1
+[ -n "$CASKS" ] && asegurar_brew && HAY_BREW=1
 
 while IFS='|' read -r -u 3 c n; do
   c=$(trim "$c"); n=$(trim "$n")
@@ -317,19 +472,38 @@ rmdir "$DESC" 2>/dev/null
 
 # -------------------------------- resumen ------------------------------------
 tiene() { grep -q "^LISTA|$1|" "$RES"; }
+juntas() { # las de la lista que se instalaron, separadas por comas
+  local x o=""; for x in "$@"; do tiene "$x" && o="$o, $x"; done; printf '%s' "${o#, }"
+}
+solo_intel() { # instaladas sin versión para Apple Silicon
+  local e n d x a o=""
+  while IFS='|' read -r e n d; do
+    [ "$e" = LISTA ] || continue
+    x=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APPS/$n.app/Contents/Info.plist" 2>/dev/null)
+    [ -n "$x" ] || continue
+    a=$(file -b "$APPS/$n.app/Contents/MacOS/$x" 2>/dev/null)
+    case "$a" in *arm64*) ;; *x86_64*) o="$o, $n";; esac
+  done < "$RES"
+  printf '%s' "${o#, }"
+}
+PERMISOS=$(juntas "Rectangle" "iStat Menus")
+LICENCIAS=$(juntas "iStat Menus" "OmniGraffle" "Sublime Text")
+INTEL=""; [ "$CHIP" = arm64 ] && INTEL=$(solo_intel)
 {
-  echo "Resultado de instalar_apps.sh — $(date '+%d-%m-%Y %H:%M') — macOS $(sw_vers -productVersion)"
+  echo "Resultado de instalar_apps.sh — $(date '+%d-%m-%Y %H:%M') — macOS $(sw_vers -productVersion) — $(nombre_arq "$ARQ")"
   echo
   while IFS='|' read -r e n d; do printf '  %-10s %-24s %s\n' "$e" "$n" "$d"; done < "$RES"
   echo
   echo "Qué sigue:"
-  tiene "Microsoft Word" && echo "  - Office: abre Word y entra con tu cuenta de Microsoft para activarlo. La 16.101 es la última que corre en Ventura."
+  tiene "Microsoft Word" && echo "  - Office: abre Word y entra con tu cuenta de Microsoft para activarlo."
   tiene "Adobe Creative Cloud" && echo "  - Adobe: abre Creative Cloud, inicia sesión e instala desde ahí Photoshop, Illustrator, etc."
-  echo "  - Rectangle e iStat Menus piden permiso la primera vez: Configuración del Sistema > Privacidad y seguridad > Accesibilidad."
-  echo "  - iStat Menus, OmniGraffle y Sublime Text: registra tu licencia (si no, quedan a prueba)."
-  tiene "MacTeX" && echo "  - LyX: ábrelo con MacTeX ya instalado; si lo abriste antes, Herramientas > Reconfigurar y reinicia LyX."
+  [ -n "$PERMISOS" ] && echo "  - Piden permiso la primera vez ($PERMISOS): Configuración del Sistema > Privacidad y seguridad > Accesibilidad."
+  [ -n "$LICENCIAS" ] && echo "  - Registra tu licencia o quedan a prueba: $LICENCIAS."
+  [ -n "$INTEL" ] && echo "  - Quedaron en versión Intel y usan Rosetta 2: $INTEL. Si falta, macOS ofrece instalarlo al abrirlas."
+  tiene "MacTeX" && existe LyX && echo "  - LyX: ábrelo con MacTeX ya instalado; si lo abriste antes, Herramientas > Reconfigurar y reinicia LyX."
   tiene "MacTeX" && echo "  - Abre una Terminal nueva para que encuentre los comandos de TeX."
   grep -q '^ERROR' "$RES" && echo "  - Lo que dice ERROR: vuelve a correr el script; si sigue, revisa la bitácora."
+  echo "  - Para instalar más apps, vuelve a correr el script."
   echo
   echo "Bitácora completa: $LOG"
 } > "$RESUMEN"
