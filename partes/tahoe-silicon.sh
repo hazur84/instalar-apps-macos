@@ -116,7 +116,6 @@ pandoc      | Pandoc           | brew | pandoc
 php         | PHP 8.4          | brew | php@8.4
 pipx        | pipx             | brew | pipx
 pdftotext   | Poppler          | brew | poppler
-python3.11  | Python 3.11      | brew | python@3.11
 python3.12  | Python 3.12      | brew | python@3.12
 qpdf        | qpdf             | brew | qpdf
 7zz         | 7-Zip            | brew | sevenzip

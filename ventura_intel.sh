@@ -124,7 +124,6 @@ pandoc      | Pandoc           | pixi | pandoc
 php         | PHP 8.5          | pixi | php=8.5
 pipx        | pipx             | pixi | pipx
 pdftotext   | Poppler          | pixi | poppler
-python3.11  | Python 3.11      | pixi | -e python311 --expose python3.11=python3.11 python=3.11
 python3.12  | Python 3.12      | pixi | -e python312 --expose python3.12=python3.12 python=3.12
 qpdf        | qpdf             | pixi | qpdf
 7zz         | 7-Zip            | pixi | 7zip

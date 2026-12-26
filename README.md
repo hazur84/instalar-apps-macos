@@ -54,7 +54,7 @@ Diferencias de las herramientas en Ventura: PHP es 8.5 en lugar de 8.4, y qmd y 
 - **Homebrew** (lo instala si falta): la mayoría de las apps, en la versión que corresponde a cada Mac.
 - **Descarga directa**, con versión fija y SHA-256: LyX; en Ventura, además AppCleaner, Rectangle y OCAuxiliaryTools.
 - **MacTeX** completo (~7 GB), de CTAN, verificado con SHA-512.
-- **Herramientas de Terminal:** cloudflared, ExifTool, FFmpeg, GitHub CLI, ImageMagick, llmfit, MySQL, Node.js, Pandoc, PHP, pipx, Poppler, Python 3.11 y 3.12, qpdf, 7-Zip, Tesseract, uv, wget, whisper.cpp, yt-dlp, Claude Code, Basecamp CLI, clasp, Gemini CLI, qmd, OpenClaw y osxphotos.
+- **Herramientas de Terminal:** cloudflared, ExifTool, FFmpeg, GitHub CLI, ImageMagick, llmfit, MySQL, Node.js, Pandoc, PHP, pipx, Poppler, Python 3.12, qpdf, 7-Zip, Tesseract, uv, wget, whisper.cpp, yt-dlp, Claude Code, Basecamp CLI, clasp, Gemini CLI, qmd, OpenClaw y osxphotos.
 - **App Store:** el script la abre en «Comprado» y das clic en la nube de cada app. Solo funciona con las que ya están en tu cuenta.
 - **A mano:** FileZilla, onefacture, el escáner de Canon y, en Tahoe, Muse no se pueden automatizar; el script abre su página al final.
 - **Desde Creative Cloud:** Photoshop, Illustrator, InDesign, Premiere, Media Encoder y Dreamweaver.
